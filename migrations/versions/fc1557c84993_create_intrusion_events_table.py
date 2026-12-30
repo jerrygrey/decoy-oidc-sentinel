@@ -5,6 +5,8 @@ Revises:
 Create Date: 2026-12-30 07:08:26.502971
 """
 
+# pylint: disable=invalid-name,no-member
+
 import sqlalchemy as sa
 from alembic import op
 

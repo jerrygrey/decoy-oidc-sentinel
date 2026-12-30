@@ -1,5 +1,7 @@
 """Alembic migration environment."""
 
+# pylint: disable=no-member
+
 import asyncio
 from typing import Literal
 

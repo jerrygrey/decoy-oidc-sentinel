@@ -5,6 +5,8 @@ Revises: ${down_revision | comma,n}
 Create Date: ${create_date}
 """
 
+# pylint: disable=invalid-name,no-member
+
 import sqlalchemy as sa
 from alembic import op
 ${imports if imports else ""}
