@@ -79,3 +79,6 @@ This file contains a growing ruleset that improves over time. **At session start
 
 ## Learned Rules
 <!-- New rules are appended below this line. Do not edit above this section. -->
+
+1. [DATA] Always store enum columns such as `threat_type` as text (`native_enum=False`), not native PostgreSQL enums.
+2. [CODE] Always suppress pylint `too-few-public-methods` with an inline `# pylint: disable` comment on the class, never with a project-wide setting - because the user prefers inline comments.
