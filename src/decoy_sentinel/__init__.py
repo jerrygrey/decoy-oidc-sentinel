@@ -1,0 +1,1 @@
+"""Decoy OIDC sentinel service."""
