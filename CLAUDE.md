@@ -83,3 +83,4 @@ This file contains a growing ruleset that improves over time. **At session start
 1. [DATA] Always use native PostgreSQL enums for enum columns such as `threat_type`, not text columns - because the user prefers them.
 2. [DATA] Always store enum columns such as `threat_type` as text (`native_enum=False`), not native PostgreSQL enums - because the user changed their preference; supersedes rule 1.
 3. [CODE] Always write Python comments with `#`, never as `"""` docstrings - because the user prefers `#` comments.
+4. [CODE] Always write module, class, and function descriptions as `"""` docstrings, not `#` comments - because the user reversed the `#` preference; supersedes rule 3.

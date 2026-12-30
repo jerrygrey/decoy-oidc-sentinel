@@ -1,4 +1,4 @@
-# Tests for database models.
+"""Tests for database models."""
 
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta, timezone
@@ -18,19 +18,19 @@ PAYLOAD = "username=admin"
 PAYLOAD_SHA256 = sha256(PAYLOAD.encode()).hexdigest()
 
 
-# Provide sessions backed by a temporary SQLite database.
 @pytest.fixture(name="session_factory")
 async def fixture_session_factory(
     tmp_path: Path,
 ) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    """Provide sessions backed by a temporary SQLite database."""
     engine = create_engine(make_url(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}"))
     await create_tables(engine)
     yield create_session_factory(engine)
     await engine.dispose()
 
 
-# Build an event with representative values.
 def make_event(threat_type: ThreatType = ThreatType.CREDENTIAL_STUFFING) -> IntrusionEvent:
+    """Build an event with representative values."""
     return IntrusionEvent(
         source_ip="2001:db8::1",
         method="POST",
@@ -43,10 +43,10 @@ def make_event(threat_type: ThreatType = ThreatType.CREDENTIAL_STUFFING) -> Intr
     )
 
 
-# Commit an event, then read it back through a separate session.
 async def save_and_reload(
     session_factory: async_sessionmaker[AsyncSession], event: IntrusionEvent
 ) -> IntrusionEvent:
+    """Commit an event, then read it back through a separate session."""
     async with session_factory() as session:
         session.add(event)
         await session.commit()
@@ -54,10 +54,10 @@ async def save_and_reload(
         return await session.get_one(IntrusionEvent, event.id)
 
 
-# Every field survives a round trip, and id and timestamp are generated.
 async def test_event_persists_all_fields(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
+    """Every field survives a round trip, and id and timestamp are generated."""
     before = datetime.now(UTC)
     event = make_event()
     stored = await save_and_reload(session_factory, event)
@@ -77,28 +77,28 @@ async def test_event_persists_all_fields(
     assert stored.tarpit_delay_ms == 1500
 
 
-# Every threat type round-trips as an enum member.
 @pytest.mark.parametrize("threat_type", list(ThreatType))
 async def test_each_threat_type_persists(
     session_factory: async_sessionmaker[AsyncSession], threat_type: ThreatType
 ) -> None:
+    """Every threat type round-trips as an enum member."""
     stored = await save_and_reload(session_factory, make_event(threat_type))
 
     assert stored.threat_type is threat_type
 
 
-# New threat types need no PostgreSQL enum change.
 def test_threat_type_is_a_text_column_on_postgres() -> None:
+    """New threat types need no PostgreSQL enum change."""
     dialect = create_engine(make_url("postgresql+asyncpg://")).dialect
     column_type = IntrusionEvent.__table__.c.threat_type.type
 
     assert column_type.compile(dialect=dialect) == "VARCHAR(32)"
 
 
-# A request without a User-Agent or tarpit delay can still be recorded.
 async def test_optional_fields_use_defaults(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
+    """A request without a User-Agent or tarpit delay can still be recorded."""
     event = IntrusionEvent(
         source_ip="192.0.2.1",
         method="GET",
@@ -113,10 +113,10 @@ async def test_optional_fields_use_defaults(
     assert stored.tarpit_delay_ms == 0
 
 
-# Timestamps in other timezones are stored as the same instant in UTC.
 async def test_timestamp_is_converted_to_utc(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
+    """Timestamps in other timezones are stored as the same instant in UTC."""
     event = make_event()
     event.timestamp = datetime(2026, 1, 1, 12, 0, tzinfo=timezone(timedelta(hours=2)))
     stored = await save_and_reload(session_factory, event)
@@ -125,10 +125,10 @@ async def test_timestamp_is_converted_to_utc(
     assert stored.timestamp.tzinfo is UTC
 
 
-# A timestamp without a timezone cannot be stored.
 async def test_naive_timestamp_is_rejected(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
+    """A timestamp without a timezone cannot be stored."""
     event = make_event()
     event.timestamp = datetime(2026, 1, 1, tzinfo=UTC).replace(tzinfo=None)
 
@@ -136,17 +136,17 @@ async def test_naive_timestamp_is_rejected(
         await save_and_reload(session_factory, event)
 
 
-# Previews are capped at 256 characters.
 @pytest.mark.parametrize(("length", "expected"), [(255, 255), (256, 256), (257, 256)])
 def test_payload_preview_is_truncated(length: int, expected: int) -> None:
+    """Previews are capped at 256 characters."""
     event = make_event()
     event.payload_preview = "a" * length
 
     assert event.payload_preview == "a" * expected
 
 
-# NUL bytes and lone surrogates, which PostgreSQL rejects, are escaped.
 def test_unstorable_characters_are_escaped() -> None:
+    """NUL bytes and lone surrogates, which PostgreSQL rejects, are escaped."""
     event = make_event()
     event.path = "/admin\x00"
     event.user_agent = "bot\udcff"
