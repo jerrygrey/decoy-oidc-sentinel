@@ -1,8 +1,11 @@
 """Identification of the client behind a request."""
 
+from ipaddress import IPv6Address, IPv6Network, ip_address
+
 from starlette.types import Scope
 
 SOURCE_IP_MAX_LENGTH = 45
+IPV6_PREFIX_LENGTH = 64
 
 
 def get_source_ip(scope: Scope) -> str:
@@ -11,3 +14,14 @@ def get_source_ip(scope: Scope) -> str:
         return "unknown"
     host: str = client[0]
     return host[:SOURCE_IP_MAX_LENGTH]
+
+
+def get_source_network(source_ip: str) -> str:
+    """Reduce an IPv6 address to its /64, within which one client can use any address."""
+    try:
+        address = ip_address(source_ip)
+    except ValueError:
+        return source_ip
+    if not isinstance(address, IPv6Address) or address.ipv4_mapped is not None:
+        return source_ip
+    return str(IPv6Network((int(address), IPV6_PREFIX_LENGTH), strict=False))

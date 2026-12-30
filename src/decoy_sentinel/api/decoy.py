@@ -1,11 +1,13 @@
 """Deceptive OIDC and admin endpoints that record whoever calls them."""
 
+import asyncio
 import json
 from base64 import b64decode
+from collections.abc import Coroutine
 from contextlib import suppress
 from urllib.parse import parse_qs, unquote_plus
 
-from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from starlette.requests import ClientDisconnect
 
@@ -20,8 +22,10 @@ from decoy_sentinel.security.jwt_inspector import (
 
 ISSUER = "https://sso.corp.internal"
 MAX_BODY_BYTES = 65_536
+BODY_TIMEOUT_SECONDS = 10
 MAX_FIELD_LENGTH = 96
 GRANT_TYPES = ["authorization_code", "client_credentials", "password", "refresh_token"]
+METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 NO_STORE_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 
 DISCOVERY_METADATA = {
@@ -61,22 +65,29 @@ async def _receive_body(request: Request, body: bytearray) -> None:
 
 
 async def _read_body(request: Request) -> bytes:
-    """Read a bounded amount of the body, keeping what arrived if the client disconnects."""
+    """Read a bounded amount of the body, keeping what arrived if the client leaves or stalls."""
     body = bytearray()
-    with suppress(ClientDisconnect):
-        await _receive_body(request, body)
+    with suppress(ClientDisconnect, TimeoutError):
+        async with asyncio.timeout(BODY_TIMEOUT_SECONDS):
+            await _receive_body(request, body)
     return bytes(body[:MAX_BODY_BYTES])
 
 
-def _record_event(
-    request: Request, background_tasks: BackgroundTasks, event: IntrusionEvent
-) -> None:
-    """Store the event, and alert if a webhook is set, once the response has been sent."""
-    background_tasks.add_task(persist_event, request.app.state.session_factory, event)
-    if (webhook_url := request.app.state.settings.alert_webhook_url) is not None:
-        background_tasks.add_task(
-            send_alert, request.app.state.http_client, str(webhook_url), build_alert(event)
-        )
+def _start_recording(request: Request, recording: Coroutine[None, None, None]) -> None:
+    """Run a coroutine independently of the response, keeping a reference until it finishes."""
+    recording_tasks: set[asyncio.Task[None]] = request.app.state.recording_tasks
+    task = asyncio.create_task(recording)
+    recording_tasks.add(task)
+    task.add_done_callback(recording_tasks.discard)
+
+
+def _record_event(request: Request, event: IntrusionEvent) -> None:
+    """Start storing the event, and alerting if a webhook is set, before the tarpit delay."""
+    state = request.app.state
+    if (webhook_url := state.settings.alert_webhook_url) is not None:
+        alert = build_alert(event)
+        _start_recording(request, send_alert(state.http_client, str(webhook_url), alert))
+    _start_recording(request, persist_event(state.session_factory, event))
 
 
 def _get_basic_client_id(authorization: str | None) -> str | None:
@@ -97,6 +108,8 @@ def _oauth_error(status_code: int, error: str, description: str) -> JSONResponse
     headers = dict(NO_STORE_HEADERS)
     if status_code == 401:  # noqa: PLR2004 - HTTP status
         headers["WWW-Authenticate"] = 'Basic realm="oauth"'
+    if status_code == 405:  # noqa: PLR2004 - HTTP status
+        headers["Allow"] = "POST"
     return JSONResponse(
         {"error": error, "error_description": description},
         status_code=status_code,
@@ -104,8 +117,10 @@ def _oauth_error(status_code: int, error: str, description: str) -> JSONResponse
     )
 
 
-def _token_response(grant_type: str | None) -> JSONResponse:
+def _token_response(method: str, grant_type: str | None) -> JSONResponse:
     """Reject a token request the way a real authorization server would."""
+    if method != "POST":
+        return _oauth_error(405, "invalid_request", "The request method must be POST")
     if grant_type is None:
         return _oauth_error(400, "invalid_request", "Missing required parameter: grant_type")
     if grant_type not in GRANT_TYPES:
@@ -154,29 +169,30 @@ def _get_threat_type(classification: JwtClassification) -> ThreatType:
     return ThreatType.JWT_TAMPER
 
 
-def _handle_admin_request(
-    request: Request, background_tasks: BackgroundTasks, body: bytes
-) -> JSONResponse:
+async def _handle_admin_request(request: Request) -> JSONResponse:
     """Inspect the bearer token, then record the attempt."""
+    body = await _read_body(request)
     authorization = request.headers.get("authorization")
     inspection = inspect_authorization(authorization, utc_now())
     threat_type = _get_threat_type(inspection.classification)
     payload = body or (authorization or "").encode("latin-1")
     event = build_event(request, threat_type, payload, _describe_inspection(inspection, body))
-    _record_event(request, background_tasks, event)
+    _record_event(request, event)
     return _admin_response(inspection.classification)
 
 
-@router.get("/.well-known/openid-configuration")
-async def openid_configuration(request: Request, background_tasks: BackgroundTasks) -> JSONResponse:
+@router.api_route("/.well-known/openid-configuration", methods=METHODS)
+@router.api_route("/.well-known/openid-configuration/", methods=METHODS)
+async def openid_configuration(request: Request) -> JSONResponse:
     """Serve discovery metadata for a fictitious internal identity provider."""
     event = build_event(request, ThreatType.OIDC_PROBE, b"", "")
-    _record_event(request, background_tasks, event)
+    _record_event(request, event)
     return JSONResponse(DISCOVERY_METADATA)
 
 
-@router.post("/oauth/token")
-async def token(request: Request, background_tasks: BackgroundTasks) -> JSONResponse:
+@router.api_route("/oauth/token", methods=METHODS)
+@router.api_route("/oauth/token/", methods=METHODS)
+async def token(request: Request) -> JSONResponse:
     """Capture the attempted client and grant type, but never the submitted secrets."""
     body = await _read_body(request)
     form = parse_qs(body.decode("utf-8", errors="replace"))
@@ -189,17 +205,19 @@ async def token(request: Request, background_tasks: BackgroundTasks) -> JSONResp
         "client_id": client_id and client_id[:MAX_FIELD_LENGTH],
     }
     event = build_event(request, ThreatType.CREDENTIAL_STUFFING, body, json.dumps(captured))
-    _record_event(request, background_tasks, event)
-    return _token_response(grant_type)
+    _record_event(request, event)
+    return _token_response(request.method, grant_type)
 
 
-@router.get("/api/v1/internal/admin/users")
-async def list_admin_users(request: Request, background_tasks: BackgroundTasks) -> JSONResponse:
+@router.api_route("/api/v1/internal/admin/users", methods=METHODS)
+@router.api_route("/api/v1/internal/admin/users/", methods=METHODS)
+async def list_admin_users(request: Request) -> JSONResponse:
     """Pretend to guard a user directory."""
-    return _handle_admin_request(request, background_tasks, b"")
+    return await _handle_admin_request(request)
 
 
-@router.post("/api/v1/internal/config")
-async def update_config(request: Request, background_tasks: BackgroundTasks) -> JSONResponse:
+@router.api_route("/api/v1/internal/config", methods=METHODS)
+@router.api_route("/api/v1/internal/config/", methods=METHODS)
+async def update_config(request: Request) -> JSONResponse:
     """Pretend to guard a configuration endpoint."""
-    return _handle_admin_request(request, background_tasks, await _read_body(request))
+    return await _handle_admin_request(request)

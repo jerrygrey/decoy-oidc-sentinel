@@ -87,6 +87,46 @@ async def test_sources_escalate_independently(timeline: list[str | float]) -> No
     assert await client.request("192.0.2.1") == 400
 
 
+async def test_ipv6_addresses_in_one_network_share_a_counter(timeline: list[str | float]) -> None:
+    """Rotating addresses within a /64 does not avoid the tarpit."""
+    client = Client(timeline)
+
+    assert await client.request("2001:db8::1") == 0
+    assert await client.request("2001:db8::ffff:2") == 100
+    assert await client.request("2001:db8:0:1::1") == 0
+
+
+async def test_ipv4_mapped_addresses_escalate_independently(timeline: list[str | float]) -> None:
+    """IPv4 clients of a dual-stack socket are not grouped together."""
+    client = Client(timeline)
+
+    assert await client.request("::ffff:192.0.2.1") == 0
+    assert await client.request("::ffff:192.0.2.2") == 0
+
+
+async def test_concurrent_delays_are_bounded(
+    timeline: list[str | float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When too many responses are held back, others are sent at once until a slot is free."""
+    monkeypatch.setattr(tarpit, "MAX_CONCURRENT_DELAYS", 1)
+    client = Client(timeline)
+    await client.request()
+    release = asyncio.Event()
+
+    async def held_sleep(_: float) -> None:
+        await release.wait()
+
+    monkeypatch.setattr(asyncio, "sleep", held_sleep)
+    held = asyncio.create_task(client.request())
+    await asyncio.wait([held], timeout=0.01)
+
+    assert not held.done()
+    assert await client.request() == 0
+    release.set()
+    await held
+    assert await client.request() == 400
+
+
 async def test_requests_without_a_client_address_share_a_counter(
     timeline: list[str | float],
 ) -> None:

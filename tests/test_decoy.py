@@ -1,8 +1,10 @@
 """Integration tests for the deceptive endpoints."""
 
+import asyncio
 import json
 from base64 import b64encode, urlsafe_b64encode
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
@@ -13,8 +15,11 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, MockTransport
 from pydantic import HttpUrl
 from sqlalchemy import make_url, select
+from starlette.requests import Request
 from starlette.types import Message, Scope
 
+from decoy_sentinel import events as event_storage
+from decoy_sentinel.api import decoy as decoy_routes
 from decoy_sentinel.api.decoy import MAX_BODY_BYTES
 from decoy_sentinel.config import Settings
 from decoy_sentinel.db import create_engine, create_tables
@@ -79,8 +84,13 @@ class Decoy:
             raise self.webhook_error
         return httpx.Response(self.webhook_status)
 
+    async def finish_recording(self, _: httpx.Response | None = None) -> None:
+        """Wait for events and alerts that outlive their response."""
+        await asyncio.gather(*self.app.state.recording_tasks)
+
     async def events(self) -> list[IntrusionEvent]:
         """Read every stored event, oldest first."""
+        await self.finish_recording()
         async with self.app.state.session_factory() as session:
             result = await session.scalars(
                 select(IntrusionEvent).order_by(IntrusionEvent.timestamp)
@@ -118,6 +128,7 @@ async def fixture_decoy(settings: Settings, database_url: str) -> AsyncIterator[
         AsyncClient(transport=transport, base_url="http://test") as client,
     ):
         decoy = Decoy(app, client)
+        client.event_hooks["response"].append(decoy.finish_recording)
         async with AsyncClient(transport=MockTransport(decoy.receive_alert)) as webhook_client:
             app.state.http_client = webhook_client
             yield decoy
@@ -328,11 +339,11 @@ async def test_alerts_are_optional(decoy: Decoy, settings: Settings) -> None:
 
 
 async def test_alert_text_is_bounded(decoy: Decoy) -> None:
-    """A huge user agent is stored in full but truncated in the alert."""
+    """A huge user agent is truncated in the database, and further in the alert."""
     await decoy.client.get("/api/v1/internal/admin/users", headers={"User-Agent": "a" * 5000})
 
     (event,) = await decoy.events()
-    assert event.user_agent == "a" * 5000
+    assert event.user_agent == "a" * 2048
     assert json.loads(decoy.alerts[0].content)["user_agent"] == "a" * 256
 
 
@@ -394,6 +405,132 @@ async def test_client_disconnect_keeps_the_partial_body(decoy: Decoy) -> None:
 
     (event,) = await decoy.events()
     assert json.loads(event.payload_preview)["client_id"] == "app"
+
+
+async def test_huge_path_is_truncated() -> None:
+    """An event cannot store an unbounded path."""
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/" + "a" * 5000,
+            "headers": [],
+            "state": {"tarpit_delay_ms": 0},
+        }
+    )
+
+    event = event_storage.build_event(request, ThreatType.OIDC_PROBE, b"", "")
+
+    assert len(event.path) == 2048
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
+@pytest.mark.parametrize("suffix", ["", "/"])
+@pytest.mark.parametrize(
+    ("path", "status_code"),
+    [
+        ("/.well-known/openid-configuration", 200),
+        ("/oauth/token", 405),
+        ("/api/v1/internal/admin/users", 401),
+        ("/api/v1/internal/config", 401),
+    ],
+)
+async def test_every_method_is_recorded(
+    decoy: Decoy, method: str, suffix: str, path: str, status_code: int
+) -> None:
+    """Probing a decoy path with any method or a trailing slash leaves an event and an alert."""
+    if (path, method) == ("/oauth/token", "POST"):
+        status_code = 400
+
+    response = await decoy.client.request(method, path + suffix)
+
+    assert response.status_code == status_code
+    assert (response.headers.get("allow") == "POST") is (status_code == 405)
+    (event,) = await decoy.events()
+    assert (event.method, event.path) == (method, path + suffix)
+    assert len(decoy.alerts) == 1
+
+
+@pytest.mark.parametrize("path", ["/.well-known/openid-configuration", "/unknown"])
+async def test_connections_are_closed(decoy: Decoy, path: str) -> None:
+    """Responses that never read the body also end the connection."""
+    response = await decoy.client.post(path)
+
+    assert response.headers["connection"] == "close"
+
+
+async def test_stalled_body_is_recorded(decoy: Decoy, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A client that stops sending is answered, disconnected, and recorded."""
+    monkeypatch.setattr(decoy_routes, "BODY_TIMEOUT_SECONDS", 0.05)
+
+    async def stalled_body() -> AsyncIterator[bytes]:
+        yield b"client_id=app"
+        await asyncio.Event().wait()
+
+    response = await decoy.client.post("/oauth/token", content=stalled_body())
+
+    assert response.status_code == 400
+    assert response.headers["connection"] == "close"
+    (event,) = await decoy.events()
+    assert json.loads(event.payload_preview)["client_id"] == "app"
+
+
+async def test_recording_does_not_wait_for_the_tarpit(
+    decoy: Decoy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A repeat offender is stored and reported while its response is still held back."""
+    await decoy.client.get("/api/v1/internal/admin/users")
+    release = asyncio.Event()
+
+    async def held_sleep(_: float) -> None:
+        await release.wait()
+
+    monkeypatch.setattr(asyncio, "sleep", held_sleep)
+    request = asyncio.create_task(decoy.client.get("/api/v1/internal/admin/users"))
+    async with asyncio.timeout(5):
+        while len(decoy.alerts) < 2:
+            await asyncio.wait([request], timeout=0.01)
+
+    assert len(await decoy.events()) == 2
+    assert not request.done()
+    release.set()
+    assert (await request).status_code == 401
+
+
+async def test_hung_database_does_not_block_the_alert(
+    decoy: Decoy, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Storage gives up on an unresponsive database, and the alert is sent regardless."""
+    monkeypatch.setattr(event_storage, "STORE_TIMEOUT_SECONDS", 0.05)
+
+    @asynccontextmanager
+    async def hung_session() -> AsyncIterator[None]:
+        await asyncio.Event().wait()
+        yield
+
+    monkeypatch.setattr(decoy.app.state, "session_factory", hung_session)
+
+    response = await decoy.client.get("/api/v1/internal/admin/users")
+
+    assert response.status_code == 401
+    assert len(decoy.alerts) == 1
+    assert "TimeoutError" in caplog.text
+
+
+async def test_shutdown_finishes_recording(settings: Settings, database_url: str) -> None:
+    """Recording that is still running at shutdown is completed first."""
+    assert database_url
+    app = create_app(settings)
+    finished = []
+
+    async def record() -> None:
+        await asyncio.sleep(0.01)
+        finished.append(True)
+
+    async with app.router.lifespan_context(app):
+        app.state.recording_tasks.add(asyncio.create_task(record()))
+
+    assert finished == [True]
 
 
 async def test_tarpit_escalates_across_endpoints(decoy: Decoy) -> None:

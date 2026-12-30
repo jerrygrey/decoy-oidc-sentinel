@@ -1,5 +1,6 @@
 """FastAPI application entry point."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -14,12 +15,16 @@ from decoy_sentinel.middleware.tarpit import TarpitMiddleware
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    """Hold the database engine and webhook client open while the app runs."""
+    """Hold the database engine and webhook client open until every event is recorded."""
+    recording_tasks: set[asyncio.Task[None]] = set()
+    application.state.recording_tasks = recording_tasks
     engine = create_engine(get_database_url())
     application.state.session_factory = create_session_factory(engine)
     async with httpx.AsyncClient() as client:
         application.state.http_client = client
         yield
+        if recording_tasks:
+            await asyncio.wait(recording_tasks)
     await engine.dispose()
 
 
