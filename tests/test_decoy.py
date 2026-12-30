@@ -287,12 +287,33 @@ async def test_config_captures_the_body(decoy: Decoy) -> None:
     }
 
 
-async def test_only_admin_routes_alert(decoy: Decoy) -> None:
-    """Discovery and token probes are stored without alerting."""
+async def test_every_route_alerts(decoy: Decoy) -> None:
+    """Each decoy route sends one alert that matches its stored event."""
     await decoy.client.get("/.well-known/openid-configuration")
-    await decoy.client.post("/oauth/token")
+    await decoy.client.post(
+        "/oauth/token",
+        data={"grant_type": "password", "client_id": "app", "client_secret": "hunter2"},
+    )
+    await decoy.client.get("/api/v1/internal/admin/users")
+    await decoy.client.post("/api/v1/internal/config")
 
-    assert len(await decoy.events()) == 2
+    events = await decoy.events()
+    alerts = [json.loads(request.content) for request in decoy.alerts]
+    assert [alert["event_id"] for alert in alerts] == [str(event.id) for event in events]
+    assert [alert["threat_type"] for alert in alerts] == [
+        "OIDC_PROBE",
+        "CREDENTIAL_STUFFING",
+        "ADMIN_ENUMERATION",
+        "ADMIN_ENUMERATION",
+    ]
+    assert "hunter2" not in decoy.alerts[1].content.decode()
+
+
+async def test_health_checks_do_not_alert(decoy: Decoy) -> None:
+    """Health checks are neither stored nor reported."""
+    await decoy.client.get("/healthz")
+
+    assert await decoy.events() == []
     assert decoy.alerts == []
 
 

@@ -68,11 +68,15 @@ async def _read_body(request: Request) -> bytes:
     return bytes(body[:MAX_BODY_BYTES])
 
 
-def _schedule_persist(
+def _record_event(
     request: Request, background_tasks: BackgroundTasks, event: IntrusionEvent
 ) -> None:
-    """Store the event once the response has been sent."""
+    """Store the event, and alert if a webhook is set, once the response has been sent."""
     background_tasks.add_task(persist_event, request.app.state.session_factory, event)
+    if (webhook_url := request.app.state.settings.alert_webhook_url) is not None:
+        background_tasks.add_task(
+            send_alert, request.app.state.http_client, str(webhook_url), build_alert(event)
+        )
 
 
 def _get_basic_client_id(authorization: str | None) -> str | None:
@@ -153,18 +157,13 @@ def _get_threat_type(classification: JwtClassification) -> ThreatType:
 def _handle_admin_request(
     request: Request, background_tasks: BackgroundTasks, body: bytes
 ) -> JSONResponse:
-    """Inspect the bearer token, then schedule storage and an alert."""
+    """Inspect the bearer token, then record the attempt."""
     authorization = request.headers.get("authorization")
     inspection = inspect_authorization(authorization, utc_now())
     threat_type = _get_threat_type(inspection.classification)
     payload = body or (authorization or "").encode("latin-1")
     event = build_event(request, threat_type, payload, _describe_inspection(inspection, body))
-    alert = build_alert(event)
-    _schedule_persist(request, background_tasks, event)
-    if (webhook_url := request.app.state.settings.alert_webhook_url) is not None:
-        background_tasks.add_task(
-            send_alert, request.app.state.http_client, str(webhook_url), alert
-        )
+    _record_event(request, background_tasks, event)
     return _admin_response(inspection.classification)
 
 
@@ -172,7 +171,7 @@ def _handle_admin_request(
 async def openid_configuration(request: Request, background_tasks: BackgroundTasks) -> JSONResponse:
     """Serve discovery metadata for a fictitious internal identity provider."""
     event = build_event(request, ThreatType.OIDC_PROBE, b"", "")
-    _schedule_persist(request, background_tasks, event)
+    _record_event(request, background_tasks, event)
     return JSONResponse(DISCOVERY_METADATA)
 
 
@@ -190,7 +189,7 @@ async def token(request: Request, background_tasks: BackgroundTasks) -> JSONResp
         "client_id": client_id and client_id[:MAX_FIELD_LENGTH],
     }
     event = build_event(request, ThreatType.CREDENTIAL_STUFFING, body, json.dumps(captured))
-    _schedule_persist(request, background_tasks, event)
+    _record_event(request, background_tasks, event)
     return _token_response(grant_type)
 
 
