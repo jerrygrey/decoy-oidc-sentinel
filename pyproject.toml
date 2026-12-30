@@ -104,5 +104,8 @@ load-plugins = [
 ]
 extension-pkg-allow-list = ["asyncpg", "pydantic_core"]
 
+[tool.pylint."messages control"]
+disable = ["missing-docstring"]
+
 [tool.pylint.format]
 max-line-length = 100

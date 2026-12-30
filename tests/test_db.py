@@ -1,4 +1,4 @@
-"""Tests for database configuration."""
+# Tests for database configuration.
 
 from pathlib import Path
 
@@ -16,11 +16,11 @@ from decoy_sentinel.db import (
 from decoy_sentinel.models import IntrusionEvent, ThreatType
 
 
+# An unset or empty DATABASE_URL selects SQLite and logs a warning.
 @pytest.mark.parametrize("value", [None, ""])
 def test_falls_back_to_sqlite_without_database_url(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, value: str | None
 ) -> None:
-    """An unset or empty DATABASE_URL selects SQLite and logs a warning."""
     if value is None:
         monkeypatch.delenv("DATABASE_URL", raising=False)
     else:
@@ -30,9 +30,9 @@ def test_falls_back_to_sqlite_without_database_url(
     assert "DATABASE_URL is not set" in caplog.text
 
 
+# Every common PostgreSQL scheme resolves to the asyncpg driver.
 @pytest.mark.parametrize("scheme", ["postgres", "postgresql", "postgresql+asyncpg"])
 def test_postgres_urls_use_asyncpg(monkeypatch: pytest.MonkeyPatch, scheme: str) -> None:
-    """Every common PostgreSQL scheme resolves to the asyncpg driver."""
     monkeypatch.setenv("DATABASE_URL", f"{scheme}://db.example:5432/sentinel")
 
     engine = create_engine(get_database_url())
@@ -41,8 +41,8 @@ def test_postgres_urls_use_asyncpg(monkeypatch: pytest.MonkeyPatch, scheme: str)
     assert engine.dialect.driver == "asyncpg"
 
 
+# Failed statements do not expose captured values in the error message.
 async def test_database_errors_hide_attacker_input(tmp_path: Path) -> None:
-    """Failed statements do not expose captured values in the error message."""
     engine = create_engine(make_url(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}"))
     await create_tables(engine)
     event = IntrusionEvent(

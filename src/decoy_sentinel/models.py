@@ -1,4 +1,4 @@
-"""Database models."""
+# Database models.
 
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -12,24 +12,22 @@ from sqlalchemy.types import TypeDecorator
 PAYLOAD_PREVIEW_MAX_LENGTH = 256
 
 
+# Categories of hostile activity the decoy recognises.
 class ThreatType(StrEnum):
-    """Categories of hostile activity the decoy recognises."""
-
     OIDC_PROBE = "OIDC_PROBE"
     JWT_TAMPER = "JWT_TAMPER"
     ADMIN_ENUMERATION = "ADMIN_ENUMERATION"
     CREDENTIAL_STUFFING = "CREDENTIAL_STUFFING"
 
 
+# Timezone-aware UTC datetime, including on SQLite, which drops the timezone.
 class UtcDateTime(TypeDecorator[datetime]):  # pylint: disable=abstract-method,too-many-ancestors
-    """Timezone-aware UTC datetime, including on SQLite, which drops the timezone."""
-
     impl = DateTime(timezone=True)
     cache_ok = True
 
+    # Convert to UTC before storing, rejecting ambiguous naive datetimes.
     @override
     def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
-        """Convert to UTC before storing, rejecting ambiguous naive datetimes."""
         if value is None:
             return None
         if value.tzinfo is None:
@@ -37,9 +35,9 @@ class UtcDateTime(TypeDecorator[datetime]):  # pylint: disable=abstract-method,t
             raise ValueError(msg)
         return value.astimezone(UTC)
 
+    # Return stored values as UTC-aware datetimes.
     @override
     def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
-        """Return stored values as UTC-aware datetimes."""
         if value is None:
             return None
         if value.tzinfo is None:
@@ -47,18 +45,18 @@ class UtcDateTime(TypeDecorator[datetime]):  # pylint: disable=abstract-method,t
         return value.astimezone(UTC)
 
 
+# Return the current time in UTC.
 def utc_now() -> datetime:
-    """Return the current time in UTC."""
     return datetime.now(UTC)
 
 
+# Base class for all database models.
 class Base(DeclarativeBase):  # pylint: disable=too-few-public-methods
-    """Base class for all database models."""
+    pass
 
 
+# A single hostile request captured by the decoy.
 class IntrusionEvent(Base):  # pylint: disable=too-few-public-methods
-    """A single hostile request captured by the decoy."""
-
     __tablename__ = "intrusion_events"
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -74,9 +72,9 @@ class IntrusionEvent(Base):  # pylint: disable=too-few-public-methods
     payload_preview: Mapped[str] = mapped_column(String(PAYLOAD_PREVIEW_MAX_LENGTH))
     tarpit_delay_ms: Mapped[int] = mapped_column(default=0)
 
+    # Escape characters PostgreSQL rejects, so hostile input cannot block its own record.
     @validates("method", "path", "user_agent", "payload_preview")
     def _sanitize_text(self, key: str, value: str | None) -> str | None:
-        """Escape characters PostgreSQL rejects, so hostile input cannot block its own record."""
         if value is None:
             return None
         encodable = value.encode("utf-8", errors="backslashreplace").decode("utf-8")
