@@ -13,6 +13,7 @@ from decoy_sentinel.api.decoy import router
 from decoy_sentinel.config import Settings
 from decoy_sentinel.db import create_engine, create_session_factory, get_database_url
 from decoy_sentinel.middleware.tarpit import TarpitMiddleware
+from decoy_sentinel.server_logs import protect_server_logs
 
 SHUTDOWN_TIMEOUT_SECONDS = 15
 
@@ -67,4 +68,5 @@ def create_app(settings: Settings) -> FastAPI:
     return application
 
 
+protect_server_logs()
 app = create_app(Settings())
