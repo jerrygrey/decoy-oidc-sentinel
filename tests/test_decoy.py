@@ -301,6 +301,18 @@ async def test_config_captures_the_body(decoy: Decoy) -> None:
     }
 
 
+async def test_body_is_omitted_when_the_preview_is_full(
+    decoy: Decoy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A token summary that leaves no room for the body does not hang the request."""
+    monkeypatch.setattr(decoy_routes, "PAYLOAD_PREVIEW_MAX_LENGTH", 10)
+
+    await decoy.client.post("/api/v1/internal/config", content=b"a" * MAX_BODY_BYTES)
+
+    (event,) = await decoy.events()
+    assert json.loads(event.payload_preview)["body"] == ""
+
+
 async def test_every_route_alerts(decoy: Decoy) -> None:
     """Each decoy route sends one alert that matches its stored event."""
     await decoy.client.get("/.well-known/openid-configuration")

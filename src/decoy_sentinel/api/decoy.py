@@ -152,6 +152,7 @@ def _get_query_names(request: Request) -> str:
 
 def _truncate_escaped(text: str, max_length: int) -> str:
     """Shorten text until its JSON-escaped form, without quotes, fits the length."""
+    max_length = max(max_length, 0)
     truncated = text[:max_length]
     while len(json.dumps(truncated)) - 2 > max_length:
         truncated = truncated[:-1]
