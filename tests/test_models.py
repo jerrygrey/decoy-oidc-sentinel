@@ -87,6 +87,14 @@ async def test_each_threat_type_persists(
     assert stored.threat_type is threat_type
 
 
+def test_threat_type_is_a_text_column_on_postgres() -> None:
+    """New threat types need no PostgreSQL enum change."""
+    dialect = create_engine(make_url("postgresql+asyncpg://")).dialect
+    column_type = IntrusionEvent.__table__.c.threat_type.type
+
+    assert column_type.compile(dialect=dialect) == "VARCHAR(32)"
+
+
 async def test_optional_fields_use_defaults(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:

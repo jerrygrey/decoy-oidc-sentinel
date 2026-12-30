@@ -68,7 +68,7 @@ class IntrusionEvent(Base):  # pylint: disable=too-few-public-methods
     path: Mapped[str] = mapped_column(Text)
     user_agent: Mapped[str | None] = mapped_column(Text)
     threat_type: Mapped[ThreatType] = mapped_column(
-        Enum(ThreatType, name="threat_type", validate_strings=True)
+        Enum(ThreatType, native_enum=False, length=32, validate_strings=True)
     )
     payload_sha256: Mapped[str] = mapped_column(String(64))
     payload_preview: Mapped[str] = mapped_column(String(PAYLOAD_PREVIEW_MAX_LENGTH))
