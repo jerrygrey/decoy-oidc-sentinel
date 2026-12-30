@@ -17,7 +17,7 @@ Read this entire file before starting any task.
 - **Keep Updated:** Always add new dependency ecosystems to `.github/dependabot.yml`, because dependency versions should be checked automatically.
 
 ## Code Quality
-- **Match existing patterns:** Follow current conventions, naming, and structure. Use a `src/decoy_sentinel/` package layout and `tests/` directory.
+- **Match existing patterns:** Follow current conventions, naming, and structure.
 - **Keep it simple:** Write the simplest working solution. No premature abstractions or speculative wrappers.
 - **Reuse first:** Check for existing helpers and components before creating new ones.
 - **No clutter:** Leave zero dead code, unused imports, commented-out blocks, or obvious comments.
@@ -28,8 +28,8 @@ Read this entire file before starting any task.
 
 ## Verification
 After making any code changes, you run:
-1. `ruff check src tests`
-2. `mypy src`
+1. `ruff check .`
+2. `mypy .`
 3. `pytest`
 Fix all errors and warnings before finishing.
 
