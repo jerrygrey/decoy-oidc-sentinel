@@ -29,8 +29,11 @@ Read this entire file before starting any task.
 ## Verification
 After making any code changes, you run:
 1. `ruff check .`
-2. `mypy .`
-3. `pytest`
+2. `ruff format --check .`
+3. `mypy .`
+4. `pylint src tests migrations`
+5. `pytest`
+
 Fix all errors and warnings before finishing.
 
 ### Two-strike limit
