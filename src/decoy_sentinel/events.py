@@ -19,9 +19,12 @@ logger = logging.getLogger(__name__)
 
 
 def build_event(
-    request: Request, threat_type: ThreatType, payload: bytes, preview: str
+    request: Request, threat_type: ThreatType, payload: bytes, preview: str, query: str
 ) -> IntrusionEvent:
     """Describe a request, setting the id and timestamp now so alerts can include them."""
+    path = request.scope["path"]
+    if query:
+        path = f"{path}?{query}"
     if (user_agent := request.headers.get("user-agent")) is not None:
         user_agent = user_agent[:STORED_TEXT_MAX_LENGTH]
     return IntrusionEvent(
@@ -29,7 +32,7 @@ def build_event(
         timestamp=utc_now(),
         source_ip=get_source_ip(request.scope),
         method=request.method,
-        path=request.scope["path"][:STORED_TEXT_MAX_LENGTH],
+        path=path[:STORED_TEXT_MAX_LENGTH],
         user_agent=user_agent,
         threat_type=threat_type,
         payload_sha256=sha256(payload).hexdigest(),

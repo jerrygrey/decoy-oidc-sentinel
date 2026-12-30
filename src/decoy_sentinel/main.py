@@ -1,30 +1,50 @@
 """FastAPI application entry point."""
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI
 
+from decoy_sentinel.alerts import MAX_CONCURRENT_ALERTS
 from decoy_sentinel.api.decoy import router
 from decoy_sentinel.config import Settings
 from decoy_sentinel.db import create_engine, create_session_factory, get_database_url
 from decoy_sentinel.middleware.tarpit import TarpitMiddleware
 
+SHUTDOWN_TIMEOUT_SECONDS = 15
+
+logger = logging.getLogger(__name__)
+
+
+async def _finish_recording(recording_tasks: set[asyncio.Task[None]]) -> None:
+    """Wait for events and alerts, abandoning any that would hold up the shutdown for too long."""
+    if not recording_tasks:
+        return
+    _, unfinished = await asyncio.wait(recording_tasks, timeout=SHUTDOWN_TIMEOUT_SECONDS)
+    if not unfinished:
+        return
+    logger.warning("Abandoned %d unfinished events and alerts at shutdown", len(unfinished))
+    for task in unfinished:
+        task.cancel()
+    await asyncio.wait(unfinished)
+
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    """Hold the database engine and webhook client open until every event is recorded."""
+    """Hold the database engine and webhook client open while events are being recorded."""
     recording_tasks: set[asyncio.Task[None]] = set()
     application.state.recording_tasks = recording_tasks
+    application.state.pending_alerts = set()
+    application.state.alert_slots = asyncio.Semaphore(MAX_CONCURRENT_ALERTS)
     engine = create_engine(get_database_url())
     application.state.session_factory = create_session_factory(engine)
     async with httpx.AsyncClient() as client:
         application.state.http_client = client
         yield
-        if recording_tasks:
-            await asyncio.wait(recording_tasks)
+        await _finish_recording(recording_tasks)
     await engine.dispose()
 
 

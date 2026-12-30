@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from base64 import b64encode, urlsafe_b64encode
+from base64 import b64encode, urlsafe_b64decode, urlsafe_b64encode
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -16,14 +16,16 @@ from httpx import ASGITransport, AsyncClient, MockTransport
 from pydantic import HttpUrl
 from sqlalchemy import make_url, select
 from starlette.requests import Request
-from starlette.types import Message, Scope
+from starlette.types import Message, Receive, Scope
 
 from decoy_sentinel import events as event_storage
+from decoy_sentinel import main
 from decoy_sentinel.api import decoy as decoy_routes
 from decoy_sentinel.api.decoy import MAX_BODY_BYTES
 from decoy_sentinel.config import Settings
 from decoy_sentinel.db import create_engine, create_tables
 from decoy_sentinel.main import create_app
+from decoy_sentinel.middleware import tarpit
 from decoy_sentinel.models import IntrusionEvent, ThreatType
 
 WEBHOOK_URL = "https://hooks.example/secret-token"
@@ -209,6 +211,7 @@ async def test_token_never_stores_submitted_secrets(decoy: Decoy) -> None:
         ("Basic " + b64encode(b"my%20app:hunter2").decode(), "my app"),
         ("Basic " + b64encode(b":hunter2").decode(), None),
         ("Basic a", None),
+        ("Basic " + b64encode(b"hunter2").decode(), None),
         ("Bearer abc", None),
     ],
 )
@@ -419,7 +422,7 @@ async def test_huge_path_is_truncated() -> None:
         }
     )
 
-    event = event_storage.build_event(request, ThreatType.OIDC_PROBE, b"", "")
+    event = event_storage.build_event(request, ThreatType.OIDC_PROBE, b"", "", "a=1")
 
     assert len(event.path) == 2048
 
@@ -430,7 +433,13 @@ async def test_huge_path_is_truncated() -> None:
     ("path", "status_code"),
     [
         ("/.well-known/openid-configuration", 200),
+        ("/.well-known/jwks.json", 200),
+        ("/oauth/authorize", 400),
+        ("/oauth/logout", 400),
+        ("/oauth/userinfo", 401),
         ("/oauth/token", 405),
+        ("/oauth/introspect", 405),
+        ("/oauth/revoke", 405),
         ("/api/v1/internal/admin/users", 401),
         ("/api/v1/internal/config", 401),
     ],
@@ -441,6 +450,8 @@ async def test_every_method_is_recorded(
     """Probing a decoy path with any method or a trailing slash leaves an event and an alert."""
     if (path, method) == ("/oauth/token", "POST"):
         status_code = 400
+    if (path, method) in {("/oauth/introspect", "POST"), ("/oauth/revoke", "POST")}:
+        status_code = 401
 
     response = await decoy.client.request(method, path + suffix)
 
@@ -482,10 +493,10 @@ async def test_recording_does_not_wait_for_the_tarpit(
     await decoy.client.get("/api/v1/internal/admin/users")
     release = asyncio.Event()
 
-    async def held_sleep(_: float) -> None:
+    async def wait_for_release(_: Receive, __: float) -> None:
         await release.wait()
 
-    monkeypatch.setattr(asyncio, "sleep", held_sleep)
+    monkeypatch.setattr(tarpit, "hold_back", wait_for_release)
     request = asyncio.create_task(decoy.client.get("/api/v1/internal/admin/users"))
     async with asyncio.timeout(5):
         while len(decoy.alerts) < 2:
@@ -531,6 +542,159 @@ async def test_shutdown_finishes_recording(settings: Settings, database_url: str
         app.state.recording_tasks.add(asyncio.create_task(record()))
 
     assert finished == [True]
+
+
+async def test_shutdown_abandons_stuck_recording(
+    settings: Settings,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Recording that never finishes cannot block the shutdown."""
+    assert database_url
+    monkeypatch.setattr(main, "SHUTDOWN_TIMEOUT_SECONDS", 0.01)
+    app = create_app(settings)
+
+    async with asyncio.timeout(5), app.router.lifespan_context(app):
+        stuck = asyncio.create_task(asyncio.Event().wait())
+        app.state.recording_tasks.add(stuck)
+
+    assert stuck.cancelled()
+    assert "Abandoned 1 unfinished" in caplog.text
+
+
+async def test_alert_flood_is_bounded(
+    decoy: Decoy, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Alerts beyond the pending limit are dropped, but their events are still stored."""
+    monkeypatch.setattr(decoy_routes, "MAX_PENDING_ALERTS", 2)
+    decoy.client.event_hooks["response"].clear()
+    slots = asyncio.Semaphore(0)
+    decoy.app.state.alert_slots = slots
+
+    for _ in range(5):
+        await decoy.client.get("/api/v1/internal/admin/users")
+    assert decoy.alerts == []
+    slots.release()
+
+    assert len(await decoy.events()) == 5
+    assert len(decoy.alerts) == 2
+    assert caplog.text.count("Dropped alert") == 3
+    assert not decoy.app.state.pending_alerts
+
+
+async def test_advertised_endpoints_exist(decoy: Decoy) -> None:
+    """Every endpoint in the discovery document answers and leaves an event."""
+    metadata = (await decoy.client.get("/.well-known/openid-configuration")).json()
+    paths = ["/.well-known/openid-configuration"]
+    for name, url in metadata.items():
+        if not name.endswith(("_endpoint", "_uri")):
+            continue
+        path = url.removeprefix(metadata["issuer"])
+        response = await decoy.client.get(path)
+        assert response.status_code != 404
+        paths.append(path)
+
+    assert len(paths) == 8
+    assert [event.path for event in await decoy.events()] == paths
+
+
+async def test_jwks_contains_a_usable_key(decoy: Decoy) -> None:
+    """The published key is a complete 2048-bit RSA signing key."""
+    (key,) = (await decoy.client.get("/.well-known/jwks.json")).json()["keys"]
+
+    assert (key["kty"], key["alg"], key["use"], key["e"]) == ("RSA", "RS256", "sig", "AQAB")
+    modulus = int.from_bytes(urlsafe_b64decode(key["n"] + "=="))
+    assert modulus.bit_length() == 2048
+
+
+@pytest.mark.parametrize("path", ["/oauth/authorize", "/oauth/logout"])
+async def test_browser_routes_capture_the_client_id(decoy: Decoy, path: str) -> None:
+    """The client id is read from the query or the form, and nobody is redirected."""
+    query = {"client_id": "app", "redirect_uri": "https://attacker.example"}
+
+    response = await decoy.client.get(path, params=query)
+    await decoy.client.post(path, data={"client_id": "form-app"})
+
+    assert "location" not in response.headers
+    first, second = await decoy.events()
+    assert first.path == f"{path}?client_id&redirect_uri"
+    assert json.loads(first.payload_preview) == {"client_id": "app"}
+    assert json.loads(second.payload_preview) == {"client_id": "form-app"}
+
+
+async def test_userinfo_inspects_the_token(decoy: Decoy) -> None:
+    """Forged tokens are tampering, and a token in the body is never stored."""
+    path = "/oauth/userinfo"
+    await decoy.client.get(path, headers={"Authorization": f"Bearer {ALG_NONE_TOKEN}"})
+    await decoy.client.post(path, data={"access_token": "hunter2"})
+
+    tampered, probe = await decoy.events()
+    assert tampered.threat_type is ThreatType.JWT_TAMPER
+    assert probe.threat_type is ThreatType.OIDC_PROBE
+    assert "hunter2" not in probe.payload_preview
+
+
+@pytest.mark.parametrize("path", ["/oauth/introspect", "/oauth/revoke"])
+async def test_token_management_never_stores_the_token(decoy: Decoy, path: str) -> None:
+    """Only the client id of an introspection or revocation request is stored."""
+    await decoy.client.post(path, data={"token": "hunter2", "client_id": "app"})
+
+    (event,) = await decoy.events()
+    assert json.loads(event.payload_preview) == {"grant_type": None, "client_id": "app"}
+    assert "hunter2" not in decoy.alerts[0].content.decode()
+
+
+async def test_admin_query_is_recorded(decoy: Decoy) -> None:
+    """An attack in the query string is stored and reported as it was sent."""
+    url = "/api/v1/internal/admin/users?id=1%20OR%201=1"
+
+    await decoy.client.get(url)
+
+    (event,) = await decoy.events()
+    assert event.path == url
+    assert json.loads(decoy.alerts[0].content)["path"] == url
+
+
+async def test_oauth_query_values_are_not_stored(decoy: Decoy) -> None:
+    """Outside the admin routes, only parameter names are kept, because values can be secrets."""
+    await decoy.client.get("/oauth/token?client_secret=hunter2&hunter3&x=")
+
+    (event,) = await decoy.events()
+    assert event.path == "/oauth/token?client_secret&x"
+    assert "hunter" not in decoy.alerts[0].content.decode()
+
+
+@pytest.mark.parametrize("character", ["\u00e9", "\x01", '"', "\U0001f600"])
+async def test_escaping_cannot_hide_fields(decoy: Decoy, character: str) -> None:
+    """Characters that JSON escaping expands leave room for the other fields."""
+    await decoy.client.post(
+        "/oauth/token", data={"grant_type": character * 96, "client_id": "victim-app"}
+    )
+
+    (event,) = await decoy.events()
+    preview = json.loads(event.payload_preview)
+    assert preview["client_id"] == "victim-app"
+    assert preview["grant_type"].startswith(character)
+
+
+async def test_longest_inspection_is_valid_json(decoy: Decoy) -> None:
+    """Even a token with every finding, and a body that needs escaping, fits the preview."""
+    header: dict[str, object] = {"alg": "\u00e9" * 50, "jku": 1, "jwk": 1, "x5c": 1, "x5u": 1}
+    claims: dict[str, object] = {"iat": "x", "nbf": "x", "admin": 1, "is_admin": 1}
+    for name in ("groups", "permissions", "role", "roles", "scope", "scp", "sub"):
+        claims[name] = "admin"
+
+    await decoy.client.post(
+        "/api/v1/internal/config",
+        content="\u00e9" * 500,
+        headers={"Authorization": f"Bearer {make_token(header, claims)}"},
+    )
+
+    (event,) = await decoy.events()
+    preview = json.loads(event.payload_preview)
+    assert len(preview["suspicious"]) == 17
+    assert preview["body"].startswith("\u00e9")
 
 
 async def test_tarpit_escalates_across_endpoints(decoy: Decoy) -> None:

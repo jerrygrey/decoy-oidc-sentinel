@@ -11,13 +11,13 @@ from decoy_sentinel.middleware.tarpit import TarpitMiddleware
 
 @pytest.fixture(name="timeline")
 def fixture_timeline(monkeypatch: pytest.MonkeyPatch) -> list[str | float]:
-    """Record sleeps and ASGI activity in order, without really sleeping."""
+    """Record delays and ASGI activity in order, without really waiting."""
     timeline: list[str | float] = []
 
-    async def fake_sleep(seconds: float) -> None:
+    async def fake_hold_back(_: Receive, seconds: float) -> None:
         timeline.append(seconds)
 
-    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(tarpit, "hold_back", fake_hold_back)
     return timeline
 
 
@@ -96,6 +96,20 @@ async def test_ipv6_addresses_in_one_network_share_a_counter(timeline: list[str 
     assert await client.request("2001:db8:0:1::1") == 0
 
 
+async def test_rotating_networks_in_one_site_escalates(timeline: list[str | float]) -> None:
+    """Rotating /64s within a /48 is soon delayed, and does not displace other sources."""
+    client = Client(timeline)
+    await client.request("192.0.2.1")
+    for network in range(tarpit.MAX_SEPARATE_SITE_OFFENCES):
+        assert await client.request(f"2001:db8:0:{network:x}::1") == 0
+
+    for network in range(tarpit.MAX_TRACKED_SOURCES):
+        assert await client.request(f"2001:db8:0:{network + 0x1000:x}::1") == 1000
+
+    assert await client.request("192.0.2.1") == 100
+    assert await client.request("2001:db8:1::1") == 0
+
+
 async def test_ipv4_mapped_addresses_escalate_independently(timeline: list[str | float]) -> None:
     """IPv4 clients of a dual-stack socket are not grouped together."""
     client = Client(timeline)
@@ -113,10 +127,10 @@ async def test_concurrent_delays_are_bounded(
     await client.request()
     release = asyncio.Event()
 
-    async def held_sleep(_: float) -> None:
+    async def wait_for_release(_: Receive, __: float) -> None:
         await release.wait()
 
-    monkeypatch.setattr(asyncio, "sleep", held_sleep)
+    monkeypatch.setattr(tarpit, "hold_back", wait_for_release)
     held = asyncio.create_task(client.request())
     await asyncio.wait([held], timeout=0.01)
 
@@ -125,6 +139,60 @@ async def test_concurrent_delays_are_bounded(
     release.set()
     await held
     assert await client.request() == 400
+
+
+async def test_one_source_cannot_use_every_slot(
+    timeline: list[str | float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A source at its own limit does not stop other sources from being delayed."""
+    monkeypatch.setattr(tarpit, "MAX_DELAYS_PER_SOURCE", 1)
+    client = Client(timeline)
+    await client.request("192.0.2.1")
+    await client.request("192.0.2.2")
+    release = asyncio.Event()
+
+    async def wait_for_release(_: Receive, __: float) -> None:
+        await release.wait()
+
+    monkeypatch.setattr(tarpit, "hold_back", wait_for_release)
+    first = asyncio.create_task(client.request("192.0.2.1"))
+    await asyncio.wait([first], timeout=0.01)
+
+    assert await client.request("192.0.2.1") == 0
+    second = asyncio.create_task(client.request("192.0.2.2"))
+    await asyncio.wait([second], timeout=0.01)
+    assert not second.done()
+    release.set()
+    await asyncio.gather(first, second)
+
+
+async def test_disconnect_ends_the_delay() -> None:
+    """A client that hangs up stops using a slot, even with unread body data."""
+    messages: list[Message] = [
+        {"type": "http.request", "body": b"a", "more_body": False},
+        {"type": "http.disconnect"},
+    ]
+
+    async def receive() -> Message:
+        return messages.pop(0)
+
+    async with asyncio.timeout(5):
+        await tarpit.hold_back(receive, 60)
+
+    assert not messages
+
+
+async def test_connected_client_waits_for_the_whole_delay() -> None:
+    """The delay ends by itself while the client stays connected."""
+
+    async def receive() -> Message:
+        await asyncio.Event().wait()
+        return {"type": "http.disconnect"}
+
+    started = asyncio.get_running_loop().time()
+    await tarpit.hold_back(receive, 0.05)
+
+    assert asyncio.get_running_loop().time() - started >= 0.04
 
 
 async def test_requests_without_a_client_address_share_a_counter(
