@@ -17,11 +17,14 @@ Read this entire file before starting any task.
 - **Keep Updated:** Always add new dependency ecosystems to `.github/dependabot.yml`, because dependency versions should be checked automatically.
 
 ## Code Quality
-- **Match existing patterns:** Follow current conventions, naming, and structure.
+- **Match existing patterns:** Follow current conventions, naming, and structure. Use a `src/decoy_sentinel/` package layout and `tests/` directory.
 - **Keep it simple:** Write the simplest working solution. No premature abstractions or speculative wrappers.
 - **Reuse first:** Check for existing helpers and components before creating new ones.
 - **No clutter:** Leave zero dead code, unused imports, commented-out blocks, or obvious comments.
 - **Readability:** Avoid dense inline Python such as multi-part comprehensions, nested expressions, and long chained calls; use plain loops and named steps instead.
+- **Typed:** Every function must have full Python type annotations.
+- **Handle all errors:** Never catch broad `Exception` silently, log structured errors safely without leaking stack traces to HTTP responses.
+- **Never leak:** Never log raw secrets or un-sanitized attacker payloads directly to stdout without truncation/escaping.
 
 ## Verification
 After making any code changes, you run:
