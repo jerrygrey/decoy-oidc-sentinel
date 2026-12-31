@@ -22,8 +22,12 @@ MAX_SEPARATE_SITE_OFFENCES: int = 64
 
 
 async def hold_back(receive: Receive, seconds: float) -> None:
-    """Wait for the given time, or until the client disconnects."""
-    with suppress(TimeoutError):
+    """Wait for the given time, or until the client disconnects or the server cancels the request.
+
+    Uvicorn cancels held requests when it shuts down. Ignoring that lets the response be sent
+    early, where the server error that uvicorn would send instead could expose the decoy.
+    """
+    with suppress(TimeoutError, asyncio.CancelledError):
         async with asyncio.timeout(seconds):
             while (await receive())["type"] != "http.disconnect":
                 pass

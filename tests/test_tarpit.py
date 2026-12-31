@@ -195,6 +195,28 @@ async def test_connected_client_waits_for_the_whole_delay() -> None:
     assert asyncio.get_running_loop().time() - started >= 0.04
 
 
+async def test_cancelled_delay_still_sends_the_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A client held during a server shutdown gets the normal response, not a server error."""
+    holding = asyncio.Event()
+
+    async def stay_connected() -> Message:
+        holding.set()
+        return await asyncio.Future[Message]()
+
+    timeline: list[str | float] = []
+    client = Client(timeline, base=60_000, cap=60_000)
+    monkeypatch.setattr(client, "receive", stay_connected)
+    await client.request()
+    timeline.clear()
+    held_request = asyncio.create_task(client.request())
+    await holding.wait()
+
+    held_request.cancel()
+
+    assert await held_request == 60_000
+    assert timeline == ["handled", "http.response.start", "http.response.body"]
+
+
 async def test_requests_without_a_client_address_share_a_counter(
     timeline: list[str | float],
 ) -> None:
