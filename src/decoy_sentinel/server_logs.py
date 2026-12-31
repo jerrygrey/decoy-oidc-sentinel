@@ -2,7 +2,7 @@
 
 import logging
 
-LOGGED_PATH_MAX_LENGTH = 256
+LOGGED_PATH_MAX_LENGTH: int = 256
 
 
 def _shorten_path(argument: object) -> object:

@@ -12,9 +12,9 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-SQLITE_FALLBACK_URL = "sqlite+aiosqlite:///./db.sqlite3"
+SQLITE_FALLBACK_URL: str = "sqlite+aiosqlite:///./db.sqlite3"
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
 
 
 def get_database_url() -> URL:

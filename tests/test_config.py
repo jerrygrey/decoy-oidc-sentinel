@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from decoy_sentinel.config import Settings
 
-NAMES = ["TARPIT_BASE_DELAY_MS", "MAX_TARPIT_DELAY_MS", "ALERT_WEBHOOK_URL"]
+NAMES: list[str] = ["TARPIT_BASE_DELAY_MS", "MAX_TARPIT_DELAY_MS", "ALERT_WEBHOOK_URL"]
 
 
 @pytest.mark.parametrize("is_empty", [True, False])

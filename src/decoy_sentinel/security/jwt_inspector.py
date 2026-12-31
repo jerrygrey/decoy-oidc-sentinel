@@ -7,16 +7,24 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-EXPECTED_ALGORITHM = "RS256"
-SEGMENT_COUNT = 3
-SEGMENT_PATTERN = re.compile(r"[A-Za-z0-9_-]+")
-CLOCK_SKEW_SECONDS = 60
-MAX_NUMERIC_DATE = 253_402_300_799  # 9999-12-31T23:59:59Z
+EXPECTED_ALGORITHM: str = "RS256"
+SEGMENT_COUNT: int = 3
+SEGMENT_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z0-9_-]+")
+CLOCK_SKEW_SECONDS: int = 60
+MAX_NUMERIC_DATE: int = 253_402_300_799  # 9999-12-31T23:59:59Z
 
-KEY_INJECTION_HEADERS = ("jku", "jwk", "x5c", "x5u")
-ADMIN_FLAG_CLAIMS = ("admin", "is_admin")
-PRIVILEGE_CLAIMS = ("groups", "permissions", "role", "roles", "scope", "scp", "sub")
-PRIVILEGED_WORDS = ("admin", "root", "superuser")
+KEY_INJECTION_HEADERS: tuple[str, ...] = ("jku", "jwk", "x5c", "x5u")
+ADMIN_FLAG_CLAIMS: tuple[str, ...] = ("admin", "is_admin")
+PRIVILEGE_CLAIMS: tuple[str, ...] = (
+    "groups",
+    "permissions",
+    "role",
+    "roles",
+    "scope",
+    "scp",
+    "sub",
+)
+PRIVILEGED_WORDS: tuple[str, ...] = ("admin", "root", "superuser")
 
 
 class JwtClassification(StrEnum):

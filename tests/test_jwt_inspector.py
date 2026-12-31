@@ -13,8 +13,8 @@ from decoy_sentinel.security.jwt_inspector import (
     inspect_authorization,
 )
 
-NOW = datetime(2026, 1, 1, tzinfo=UTC)
-NOW_SECONDS = int(NOW.timestamp())
+NOW: datetime = datetime(2026, 1, 1, tzinfo=UTC)
+NOW_SECONDS: int = int(NOW.timestamp())
 VALID_HEADER: dict[str, object] = {"alg": "RS256", "typ": "JWT"}
 VALID_CLAIMS: dict[str, object] = {
     "sub": "alice",
@@ -98,8 +98,8 @@ def test_expiry_boundary(offset: int, expected: JwtClassification) -> None:
     assert inspection.is_expired is (expected is JwtClassification.EXPIRED)
 
 
-HEADER_SEGMENT = encode(b'{"alg":"RS256"}')
-CLAIMS_SEGMENT = encode(b'{"exp":1}')
+HEADER_SEGMENT: str = encode(b'{"alg":"RS256"}')
+CLAIMS_SEGMENT: str = encode(b'{"exp":1}')
 
 
 @pytest.mark.parametrize(

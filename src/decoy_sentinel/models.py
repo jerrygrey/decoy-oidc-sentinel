@@ -10,7 +10,7 @@ from sqlalchemy import DateTime, Dialect, Enum, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, validates
 from sqlalchemy.types import TypeDecorator
 
-PAYLOAD_PREVIEW_MAX_LENGTH = 256
+PAYLOAD_PREVIEW_MAX_LENGTH: int = 256
 SOURCE_IP_MAX_LENGTH: int = 45
 TEXT_MAX_LENGTHS: dict[str, int] = {
     "source_ip": SOURCE_IP_MAX_LENGTH,
