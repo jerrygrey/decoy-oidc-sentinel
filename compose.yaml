@@ -16,7 +16,7 @@ x-decoy: &decoy
 
 services:
   database:
-    image: postgres:16
+    image: postgres:19
     environment:
       POSTGRES_HOST_AUTH_METHOD: trust
     volumes:
