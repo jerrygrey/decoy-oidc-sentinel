@@ -4,7 +4,8 @@ from ipaddress import IPv6Address, IPv6Network, ip_address
 
 from starlette.types import Scope
 
-SOURCE_IP_MAX_LENGTH = 45
+from decoy_sentinel.models import SOURCE_IP_MAX_LENGTH
+
 IPV6_NETWORK_PREFIX = 64
 IPV6_SITE_PREFIX = 48
 

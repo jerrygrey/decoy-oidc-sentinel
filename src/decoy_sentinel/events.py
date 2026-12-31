@@ -13,7 +13,6 @@ from decoy_sentinel.models import IntrusionEvent, ThreatType, utc_now
 from decoy_sentinel.request_source import get_source_ip
 
 STORE_TIMEOUT_SECONDS = 10
-STORED_TEXT_MAX_LENGTH = 2048
 
 logger = logging.getLogger(__name__)
 
@@ -25,15 +24,13 @@ def build_event(
     path = request.scope["path"]
     if query:
         path = f"{path}?{query}"
-    if (user_agent := request.headers.get("user-agent")) is not None:
-        user_agent = user_agent[:STORED_TEXT_MAX_LENGTH]
     return IntrusionEvent(
         id=uuid4(),
         timestamp=utc_now(),
         source_ip=get_source_ip(request.scope),
         method=request.method,
-        path=path[:STORED_TEXT_MAX_LENGTH],
-        user_agent=user_agent,
+        path=path,
+        user_agent=request.headers.get("user-agent"),
         threat_type=threat_type,
         payload_sha256=sha256(payload).hexdigest(),
         payload_preview=preview,
