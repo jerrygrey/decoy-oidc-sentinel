@@ -39,7 +39,7 @@ variable "environment" {
 }
 
 variable "alert_email" {
-  description = "Email address that receives budget and downtime alerts."
+  description = "Email address that receives budget alerts."
   type        = string
   nullable    = false
 
