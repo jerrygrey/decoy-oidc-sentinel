@@ -49,8 +49,8 @@ To set the trusted load balancer address in a container, use the `FORWARDED_ALLO
 ### Google Cloud
 
 `infra/gcp` runs the decoy on Cloud Run as a public service. It needs Terraform 1.17, a project with
-the Cloud Run, Secret Manager, IAM and Cloud Resource Manager APIs enabled, a Cloud Storage bucket
-for the state, a PostgreSQL database and the container image in a registry that Cloud Run can pull
+the Cloud Run, Secret Manager, IAM, Cloud Resource Manager, Cloud Monitoring and Cloud Billing Budget
+APIs enabled, permission to create budgets on its billing account, a Cloud Storage bucket for the state, a PostgreSQL database and the container image in a registry that Cloud Run can pull
 from. Use a separate project and bucket for each environment, and set the variables in
 `variables.tf`.
 
@@ -68,6 +68,11 @@ terraform apply
 
 The files must not end with a newline, and must not be committed. A new secret value only reaches
 instances that start after it is added.
+
+`alert_email` is notified when spending reaches 50% or 100% of `monthly_budget` or is forecast to
+exceed it, and when the decoy stops responding. The budget does not limit spending, and its alerts can
+arrive hours late. The uptime check runs every 5 minutes, which keeps one instance running all the
+time.
 
 ## Checks
 

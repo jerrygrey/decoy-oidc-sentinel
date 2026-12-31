@@ -37,3 +37,36 @@ variable "environment" {
     error_message = "The environment must be dev, staging or prod."
   }
 }
+
+variable "alert_email" {
+  description = "Email address that receives budget and downtime alerts."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+$", var.alert_email))
+    error_message = "The alert email must be an email address."
+  }
+}
+
+variable "billing_account" {
+  description = "ID of the billing account that pays for the project, such as 012345-6789AB-CDEF01."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}$", var.billing_account))
+    error_message = "The billing account ID must be three groups of six uppercase hexadecimal digits, separated by hyphens."
+  }
+}
+
+variable "monthly_budget" {
+  description = "Monthly spend that triggers alerts, as a whole number in the billing account's currency. It does not limit spending."
+  type        = number
+  nullable    = false
+
+  validation {
+    condition     = var.monthly_budget >= 1 && floor(var.monthly_budget) == var.monthly_budget
+    error_message = "The monthly budget must be a whole number of at least 1."
+  }
+}
