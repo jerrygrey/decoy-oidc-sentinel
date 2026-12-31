@@ -8,13 +8,47 @@ Read this entire file before starting any task.
 - Terraform (GCP, Secret Manager, IAM)
 
 ## Scope & Planning
-- **Plan first:** Outline a brief plan before modifying files on multi-step tasks.
-- **Small diffs:** Change one file, function, or logical slice at a time.
-- **Surgical Changes:** Don't "improve" adjacent code, don't refactor what isn't broken, and every changed line has to trace back to the request.
-- **Strict scope:** Touch only files directly required. No unrequested refactors or formatting sweeps.
-- **Flag, don't fix:** Note unrelated bugs or improvements in your response or a `TODO`—never alter unrelated code.
-- **Pull Requests:** When making any changes, a pull request must be created to be approved.
-- **Keep Updated:** Always add new dependency ecosystems to `.github/dependabot.yml`, because dependency versions should be checked automatically.
+
+### Plan first
+Outline a brief, step-by-step plan before editing files on multi-step tasks.
+
+### Surgical diffs
+Change one logical slice at a time; every modified line must trace directly to the user request.
+
+### Strict scope
+Touch only required files—never refactor working adjacent code or run unrequested formatting sweeps.
+
+### Flag, don't fix
+Note unrelated bugs or improvements in your response or a `TODO`; do not alter unrelated code.
+
+### Git & PR workflow
+Create a feature branch and open a Pull Request for review when completing changes—never push directly to `main`.
+
+### Dependency hygiene
+Register any new package ecosystem (e.g., `pip`, `docker`, `terraform`, `github-actions`) in `.github/dependabot.yml` for automated security updates.
+
+## Code Quality
+
+### Keep it simple
+Write the simplest working solution; avoid premature abstractions, speculative wrappers, and over-engineering.
+
+### Reuse & match patterns
+Check existing helpers first and follow the project's established naming, layout, and conventions.
+
+### Zero clutter
+Leave no dead code, unused imports, commented-out blocks, or redundant comments.
+
+### Explicit over dense
+Prefer plain loops and named intermediate variables over nested comprehensions, ternary chains, or long fluent calls.
+
+### Strict typing
+Annotate all function parameters, return types, and module-level variables (`mypy --strict`).
+
+### Safe error handling
+Catch specific exceptions only; log sanitized, structured errors internally and return generic decoy responses without stack traces.
+
+### Small units
+Keep functions focused on one task and modules single-responsibility.
 
 ## Code Quality
 - **Match existing patterns:** Follow current conventions, naming, and structure.
