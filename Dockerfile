@@ -22,4 +22,6 @@ COPY migrations ./migrations
 USER 10001:10001
 
 EXPOSE 8080
-CMD ["uvicorn", "decoy_sentinel.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-server-header"]
+# Responses held by the tarpit must not use up the 10 seconds Cloud Run allows for a shutdown
+CMD ["uvicorn", "decoy_sentinel.main:app", "--host", "0.0.0.0", "--port", "8080", \
+    "--no-server-header", "--timeout-graceful-shutdown", "1"]
