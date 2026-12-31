@@ -29,9 +29,12 @@ from decoy_sentinel.main import create_app
 from decoy_sentinel.middleware import tarpit
 from decoy_sentinel.models import IntrusionEvent, ThreatType
 
-WEBHOOK_URL = "https://hooks.example/secret-token"
-FAR_FUTURE = 4_102_444_800
-ADMIN_ROUTES = [("GET", "/api/v1/internal/admin/users"), ("POST", "/api/v1/internal/config")]
+WEBHOOK_URL: str = "https://hooks.example/secret-token"
+FAR_FUTURE: int = 4_102_444_800
+ADMIN_ROUTES: list[tuple[str, str]] = [
+    ("GET", "/api/v1/internal/admin/users"),
+    ("POST", "/api/v1/internal/config"),
+]
 
 
 def make_token(header: dict[str, object], claims: dict[str, object], signature: str = "sig") -> str:
@@ -43,10 +46,10 @@ def make_token(header: dict[str, object], claims: dict[str, object], signature: 
     return ".".join([*segments, signature])
 
 
-UNVERIFIED_TOKEN = make_token({"alg": "RS256"}, {"sub": "alice", "exp": FAR_FUTURE})
-ALG_NONE_TOKEN = make_token({"alg": "none"}, {"sub": "admin", "exp": FAR_FUTURE}, "")
-EXPIRED_TOKEN = make_token({"alg": "RS256"}, {"sub": "alice", "exp": 1})
-SUSPICIOUS_TOKEN = make_token({"alg": "RS256"}, {"role": "admin", "exp": FAR_FUTURE})
+UNVERIFIED_TOKEN: str = make_token({"alg": "RS256"}, {"sub": "alice", "exp": FAR_FUTURE})
+ALG_NONE_TOKEN: str = make_token({"alg": "none"}, {"sub": "admin", "exp": FAR_FUTURE}, "")
+EXPIRED_TOKEN: str = make_token({"alg": "RS256"}, {"sub": "alice", "exp": 1})
+SUSPICIOUS_TOKEN: str = make_token({"alg": "RS256"}, {"role": "admin", "exp": FAR_FUTURE})
 
 
 @dataclass(frozen=True)
@@ -59,8 +62,8 @@ class TokenCase:
     description: str
 
 
-BAD_SIGNATURE = "The access token signature is invalid"
-TOKEN_CASES = [
+BAD_SIGNATURE: str = "The access token signature is invalid"
+TOKEN_CASES: list[TokenCase] = [
     TokenCase(None, "MISSING", ThreatType.ADMIN_ENUMERATION, "Authentication is required"),
     TokenCase(UNVERIFIED_TOKEN, "UNVERIFIED", ThreatType.ADMIN_ENUMERATION, BAD_SIGNATURE),
     TokenCase(ALG_NONE_TOKEN, "ALG_NONE", ThreatType.JWT_TAMPER, BAD_SIGNATURE),

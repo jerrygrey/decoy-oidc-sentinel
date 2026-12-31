@@ -8,7 +8,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
-PYPROJECT = Path(__file__).parent.parent / "pyproject.toml"
+PYPROJECT: Path = Path(__file__).parent.parent / "pyproject.toml"
 
 
 @pytest.fixture(name="database_path")
