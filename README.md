@@ -15,10 +15,12 @@ should ever call it.
 
 ## Local development
 
-Requires Python 3.15.
+Requires Python 3.15 and [uv](https://docs.astral.sh/uv/), which installs the exact versions in
+`uv.lock`. After changing the dependencies in `pyproject.toml`, run `uv lock`.
 
 ```bash
-pip install -e '.[dev]'
+uv sync --extra dev
+source .venv/bin/activate
 export ALLOW_SQLITE_FALLBACK=true
 alembic upgrade head
 uvicorn decoy_sentinel.main:app --reload
