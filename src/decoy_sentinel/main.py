@@ -4,9 +4,12 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from http import HTTPStatus
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
 
 from decoy_sentinel.alerts import MAX_CONCURRENT_ALERTS
 from decoy_sentinel.api.decoy import router
@@ -54,6 +57,16 @@ async def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
+async def reject_request(_: Request, error: HTTPException) -> JSONResponse:
+    """Answer in the decoy's own error format, because FastAPI's default one is recognisable."""
+    status = HTTPStatus(error.status_code)
+    return JSONResponse(
+        {"error": status.name.lower(), "error_description": status.phrase},
+        status_code=status,
+        headers=error.headers,
+    )
+
+
 def create_app(settings: Settings) -> FastAPI:
     """Build the app without API docs, which would reveal that it is a decoy."""
     application = FastAPI(title="decoy-oidc-sentinel", lifespan=lifespan, openapi_url=None)
@@ -63,6 +76,7 @@ def create_app(settings: Settings) -> FastAPI:
         base_delay_ms=settings.tarpit_base_delay_ms,
         max_delay_ms=settings.max_tarpit_delay_ms,
     )
+    application.exception_handler(HTTPException)(reject_request)
     application.add_api_route("/healthz", healthz)
     application.include_router(router)
     return application

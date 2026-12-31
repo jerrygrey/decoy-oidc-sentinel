@@ -11,7 +11,8 @@ from sqlalchemy import make_url
 from sqlalchemy.exc import StatementError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from decoy_sentinel.db import create_engine, create_session_factory, create_tables
+from database_helpers import create_tables
+from decoy_sentinel.db import create_engine, create_session_factory
 from decoy_sentinel.models import IntrusionEvent, ThreatType
 
 PAYLOAD = "username=admin"
@@ -143,6 +144,30 @@ def test_payload_preview_is_truncated(length: int, expected: int) -> None:
     event.payload_preview = "a" * length
 
     assert event.payload_preview == "a" * expected
+
+
+@pytest.mark.parametrize(
+    ("field", "max_length"),
+    [("source_ip", 45), ("method", 32), ("path", 2048), ("user_agent", 2048)],
+)
+def test_text_fields_are_truncated(field: str, max_length: int) -> None:
+    """Attacker-controlled text cannot fill the database or overflow its column."""
+    event = make_event()
+    setattr(event, field, "a" * (max_length + 1))
+
+    assert getattr(event, field) == "a" * max_length
+
+
+def test_control_characters_are_escaped() -> None:
+    """Newlines and terminal escapes are made visible, while other text is kept."""
+    event = make_event()
+    event.source_ip = "192.0.2.1\x00"
+    event.path = "/caf\u00e9\r\nfake\x1b[2J"
+    event.user_agent = "bot\x7f\x9b"
+
+    assert event.source_ip == "192.0.2.1\\x00"
+    assert event.path == "/caf\u00e9\\x0d\\x0afake\\x1b[2J"
+    assert event.user_agent == "bot\\x7f\\x9b"
 
 
 def test_unstorable_characters_are_escaped() -> None:

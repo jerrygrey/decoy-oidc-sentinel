@@ -18,12 +18,13 @@ from sqlalchemy import make_url, select
 from starlette.requests import Request
 from starlette.types import Message, Receive, Scope
 
+from database_helpers import create_tables
 from decoy_sentinel import events as event_storage
 from decoy_sentinel import main
 from decoy_sentinel.api import decoy as decoy_routes
 from decoy_sentinel.api.decoy import MAX_BODY_BYTES
 from decoy_sentinel.config import Settings
-from decoy_sentinel.db import create_engine, create_tables
+from decoy_sentinel.db import create_engine
 from decoy_sentinel.main import create_app
 from decoy_sentinel.middleware import tarpit
 from decoy_sentinel.models import IntrusionEvent, ThreatType
