@@ -45,3 +45,51 @@ jobs:
       - run: pytest
         env:
           TEST_POSTGRES_URL: postgresql://postgres@localhost:5432/postgres?sslmode=disable
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgresql://postgres@localhost:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker build -t decoy .
+      - run: docker run --rm --network host -e DATABASE_URL decoy alembic upgrade head
+      - name: Start the container with the restrictions from the README
+        run: >-
+          docker run --detach --name decoy --network host --read-only --cap-drop ALL
+          --security-opt no-new-privileges -e DATABASE_URL decoy
+      - run: curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused http://localhost:8080/healthz
+      - run: docker logs decoy
+        if: failure()
+
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra/gcp
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "~1.17.3"
+      - run: terraform fmt -check
+      - run: terraform init -backend=false -lockfile=readonly
+      - run: terraform validate
