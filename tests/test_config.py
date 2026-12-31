@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from decoy_sentinel.config import Settings
 
-NAMES = ["TARPIT_BASE_DELAY_MS", "TARPIT_MAX_DELAY_MS", "ALERT_WEBHOOK_URL"]
+NAMES = ["TARPIT_BASE_DELAY_MS", "MAX_TARPIT_DELAY_MS", "ALERT_WEBHOOK_URL"]
 
 
 @pytest.mark.parametrize("is_empty", [True, False])
@@ -20,20 +20,20 @@ def test_defaults(monkeypatch: pytest.MonkeyPatch, *, is_empty: bool) -> None:
     settings = Settings()
 
     assert settings.tarpit_base_delay_ms == 500
-    assert settings.tarpit_max_delay_ms == 30_000
+    assert settings.max_tarpit_delay_ms == 30_000
     assert settings.alert_webhook_url is None
 
 
 def test_values_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every setting can be overridden."""
     monkeypatch.setenv("TARPIT_BASE_DELAY_MS", "10")
-    monkeypatch.setenv("TARPIT_MAX_DELAY_MS", "20")
+    monkeypatch.setenv("MAX_TARPIT_DELAY_MS", "20")
     monkeypatch.setenv("ALERT_WEBHOOK_URL", "https://hooks.example/abc")
 
     settings = Settings()
 
     assert settings.tarpit_base_delay_ms == 10
-    assert settings.tarpit_max_delay_ms == 20
+    assert settings.max_tarpit_delay_ms == 20
     assert str(settings.alert_webhook_url) == "https://hooks.example/abc"
 
 

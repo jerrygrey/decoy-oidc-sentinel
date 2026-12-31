@@ -104,7 +104,7 @@ class Decoy:
 def fixture_settings() -> Settings:
     """Use an alert webhook and very short delays."""
     return Settings(
-        tarpit_base_delay_ms=1, tarpit_max_delay_ms=4, alert_webhook_url=HttpUrl(WEBHOOK_URL)
+        tarpit_base_delay_ms=1, max_tarpit_delay_ms=4, alert_webhook_url=HttpUrl(WEBHOOK_URL)
     )
 
 

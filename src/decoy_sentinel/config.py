@@ -10,5 +10,5 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_ignore_empty=True, hide_input_in_errors=True)
 
     tarpit_base_delay_ms: NonNegativeInt = 500
-    tarpit_max_delay_ms: NonNegativeInt = 30_000
+    max_tarpit_delay_ms: NonNegativeInt = 30_000
     alert_webhook_url: HttpUrl | None = None

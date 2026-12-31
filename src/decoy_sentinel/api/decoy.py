@@ -27,7 +27,7 @@ from decoy_sentinel.security.jwt_inspector import (
 )
 
 ISSUER = "https://sso.corp.internal"
-MAX_BODY_BYTES = 65_536
+MAX_BODY_BYTES = 16_384
 BODY_TIMEOUT_SECONDS = 10
 MAX_FIELD_LENGTH = 96
 MAX_ALGORITHM_LENGTH = 16

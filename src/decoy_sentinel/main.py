@@ -61,7 +61,7 @@ def create_app(settings: Settings) -> FastAPI:
     application.add_middleware(
         TarpitMiddleware,
         base_delay_ms=settings.tarpit_base_delay_ms,
-        max_delay_ms=settings.tarpit_max_delay_ms,
+        max_delay_ms=settings.max_tarpit_delay_ms,
     )
     application.add_api_route("/healthz", healthz)
     application.include_router(router)

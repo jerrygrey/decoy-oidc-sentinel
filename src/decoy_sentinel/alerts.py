@@ -7,7 +7,7 @@ import httpx
 
 from decoy_sentinel.models import IntrusionEvent
 
-ALERT_TIMEOUT_SECONDS = 5.0
+ALERT_TIMEOUT_SECONDS = 3.0
 ALERT_TEXT_MAX_LENGTH = 256
 MAX_CONCURRENT_ALERTS = 50
 MAX_PENDING_ALERTS = 5000
