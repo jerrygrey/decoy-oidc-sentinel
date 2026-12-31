@@ -138,3 +138,4 @@ This file contains a growing ruleset that improves over time. **At session start
 1. [DATA] Always store enum columns such as `threat_type` as text (`native_enum=False`), not native PostgreSQL enums.
 2. [CODE] Always suppress pylint `too-few-public-methods` with an inline `# pylint: disable` comment on the class, never with a project-wide setting - because the user prefers inline comments.
 3. [ARCH] Always send a webhook alert for every decoy route that stores an `IntrusionEvent`, not only the admin routes - because the user wants to be alerted to all probes.
+4. [DATA] Always strip control characters from stored fields, never escape them - because the user wants the Database & Injection Hardening rule followed as written.

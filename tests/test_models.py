@@ -158,25 +158,29 @@ def test_text_fields_are_truncated(field: str, max_length: int) -> None:
     assert getattr(event, field) == "a" * max_length
 
 
-def test_control_characters_are_escaped() -> None:
-    """Newlines and terminal escapes are made visible, while other text is kept."""
+def test_control_characters_are_stripped() -> None:
+    """Newlines, NUL bytes and terminal escapes are removed, while other text is kept."""
     event = make_event()
     event.source_ip = "192.0.2.1\x00"
     event.path = "/caf\u00e9\r\nfake\x1b[2J"
     event.user_agent = "bot\x7f\x9b"
 
-    assert event.source_ip == "192.0.2.1\\x00"
-    assert event.path == "/caf\u00e9\\x0d\\x0afake\\x1b[2J"
-    assert event.user_agent == "bot\\x7f\\x9b"
+    assert event.source_ip == "192.0.2.1"
+    assert event.path == "/caf\u00e9fake[2J"
+    assert event.user_agent == "bot"
 
 
-def test_unstorable_characters_are_escaped() -> None:
-    """NUL bytes and lone surrogates, which PostgreSQL rejects, are escaped."""
+def test_control_characters_do_not_use_up_the_length_limit() -> None:
+    """Padding with control characters cannot push the rest of a value out of the record."""
     event = make_event()
-    event.path = "/admin\x00"
-    event.user_agent = "bot\udcff"
-    event.payload_preview = "\x00" * 256
+    event.payload_preview = "\x00" * 256 + "evidence"
 
-    assert event.path == "/admin\\x00"
+    assert event.payload_preview == "evidence"
+
+
+def test_lone_surrogates_are_escaped() -> None:
+    """Lone surrogates, which PostgreSQL rejects, are escaped."""
+    event = make_event()
+    event.user_agent = "bot\udcff"
+
     assert event.user_agent == "bot\\udcff"
-    assert event.payload_preview == "\\x00" * 64
