@@ -24,7 +24,34 @@ Read this entire file before starting any task.
 - **Readability:** Avoid dense inline Python such as multi-part comprehensions, nested expressions, and long chained calls; use plain loops and named steps instead.
 - **Typed:** Every function must have full Python type annotations.
 - **Handle all errors:** Never catch broad `Exception` silently, log structured errors safely without leaking stack traces to HTTP responses.
-- **Never leak:** Never log raw secrets or un-sanitized attacker payloads directly to stdout without truncation/escaping.
+
+## Security & Safety
+This service (`decoy-oidc-sentinel`) is an intentionally exposed cyber-deception sensor designed to attract hostile reconnaissance, credential stuffing, and token-tampering attacks. **Assume 100% of incoming traffic is malicious.** Never allow attacker-controlled input to compromise the host, exhaust system resources, poison logs, or pivot to internal infrastructure.
+
+### Zero Trust on All External Input
+   - Never trust HTTP headers (`X-Forwarded-For`, `User-Agent`, `Authorization`), query parameters, path segments, cookies, or request bodies.
+   - Enforce strict maximum payload sizes (e.g., reject or truncate request bodies > 16 KB before full parsing) to prevent memory exhaustion / OOM DoS attacks.
+   - Parse untrusted JSON, Base64, and JWT segments defensively; catch specific parsing errors and return realistic decoy responses—never unhandled `500` errors.
+
+### Database & Injection Hardening
+   - Use SQLAlchemy parameterized ORM statements exclusively. Never interpolate or concatenate strings into SQL queries (`text()` with f-strings is strictly forbidden).
+   - Truncate and strip control characters from all stored fields (`user_agent`, `path`, `payload_preview`) before persistence.
+
+### Log Forging & Injection Prevention
+   - Never write raw attacker strings directly to stdout/application logs without escaping newlines (`\r`, `\n`) and ANSI control characters (prevents CRLF log injection and terminal escape attacks).
+   - Never log environment secrets (`DATABASE_URL`, `ALERT_WEBHOOK_URL`, API keys).
+
+### SSRF & Outbound Network Isolation
+   - Outbound webhook alerts (`ALERT_WEBHOOK_URL`) must only use statically configured environment URLs—never derive outbound URLs from request headers or payloads.
+   - Enforce strict timeouts (e.g., `timeout=3.0`) on all `httpx` outbound calls and run them in background tasks so slow or failing webhooks never block or crash request handling.
+
+### Resource Exhaustion & Tarpit Safety
+   - Cap progressive tarpit delays (`MAX_TARPIT_DELAY_MS`) and cap in-memory IP tracking structures (use bounded LRU/TTL caches, never unbounded Python `dict`s) so attackers cannot exhaust RAM via IP spoofing.
+   - Never execute `eval()`, `exec()`, `pickle.loads()`, `yaml.load()`, or `subprocess` calls anywhere in the codebase.
+
+### Information Disclosure Prevention
+   - Disable or restrict default FastAPI `/docs`, `/redoc`, and `/openapi.json` endpoints in production mode so attackers cannot fingerprint the decoy framework.
+   - Never leak Python tracebacks, internal file paths, or database error details in HTTP responses.
 
 ## Verification
 After making any code changes, you run:
