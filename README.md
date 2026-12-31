@@ -1,4 +1,4 @@
-# decoy-oidc-sentinel
+# Decoy-OIDC-Sentinel
 
 A decoy OpenID Connect provider that attracts reconnaissance, credential stuffing and token tampering,
 records every attempt, and makes each one slower than the last. Nothing legitimate should ever call
