@@ -26,6 +26,17 @@ alembic upgrade head
 uvicorn decoy_sentinel.main:app --reload
 ```
 
+To run the container image with PostgreSQL instead, use Docker Compose. It applies the migrations and
+serves the decoy at `http://localhost:8080`, reachable only from your own machine:
+
+```bash
+docker compose up --build --detach
+docker compose exec database psql -U postgres -c 'SELECT * FROM intrusion_events'
+```
+
+Every request counts towards the tarpit, so set `TARPIT_BASE_DELAY_MS=0` to avoid delays while
+testing. `docker compose down --volumes` also deletes the recorded events.
+
 ## Deployment
 
 Run `alembic upgrade head` before starting the app, which does not create tables itself. Start
