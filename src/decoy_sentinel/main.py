@@ -18,7 +18,7 @@ from decoy_sentinel.db import create_engine, create_session_factory, get_databas
 from decoy_sentinel.middleware.tarpit import TarpitMiddleware
 from decoy_sentinel.server_logs import protect_server_logs
 
-SHUTDOWN_TIMEOUT_SECONDS: int = 15
+SHUTDOWN_TIMEOUT_SECONDS: int = 8  # Cloud Run kills the container after 10
 
 logger: logging.Logger = logging.getLogger(__name__)
 
