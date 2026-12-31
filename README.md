@@ -32,12 +32,27 @@ uvicorn with `--no-server-header`, because the default header reveals the softwa
 Behind a load balancer, also set `--forwarded-allow-ips` to the balancer's address, or every client
 is recorded under the balancer's IP. Limit the size of request headers there too.
 
+### Container image
+
+The image runs as a non-root user, listens on port 8080 and works with a read-only file system. It
+also contains the migrations:
+
+```bash
+docker build -t decoy-oidc-sentinel .
+docker run --rm -e DATABASE_URL decoy-oidc-sentinel alembic upgrade head
+docker run --read-only --cap-drop ALL --security-opt no-new-privileges -p 8080:8080 \
+  -e DATABASE_URL -e ALERT_WEBHOOK_URL decoy-oidc-sentinel
+```
+
+To set the trusted load balancer address in a container, use the `FORWARDED_ALLOW_IPS` variable.
+
 ### Google Cloud
 
 `infra/gcp` runs the decoy on Cloud Run as a public service. It needs Terraform 1.17, a project with
 the Cloud Run, Secret Manager, IAM and Cloud Resource Manager APIs enabled, a Cloud Storage bucket
-for the state, a PostgreSQL database and a container image that listens on port 8080. Use a separate
-project and bucket for each environment, and set the variables in `variables.tf`.
+for the state, a PostgreSQL database and the container image in a registry that Cloud Run can pull
+from. Use a separate project and bucket for each environment, and set the variables in
+`variables.tf`.
 
 Both secrets need a value before the service can start, so create them first:
 
