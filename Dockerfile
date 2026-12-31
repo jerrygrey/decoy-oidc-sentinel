@@ -19,6 +19,8 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
+RUN useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin appuser
+
 # Everything stays owned by root, so the app cannot modify its own code
 COPY --from=build /opt/venv /opt/venv
 WORKDIR /app
@@ -26,10 +28,13 @@ COPY pyproject.toml ./
 COPY src ./src
 COPY migrations ./migrations
 
-# Numeric, so that orchestrators can verify that it is not root
+# The numeric ID of appuser, so that orchestrators can verify that it is not root
 USER 10001:10001
 
 EXPOSE 8080
+# http.client ignores proxy variables, which could send the request elsewhere
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD ["python", "-c", "from http.client import HTTPConnection; c = HTTPConnection('127.0.0.1', 8080, timeout=3); c.request('GET', '/healthz'); raise SystemExit(c.getresponse().status != 200)"]
 # Responses held by the tarpit must not use up the 10 seconds Cloud Run allows for a shutdown
 CMD ["uvicorn", "decoy_sentinel.main:app", "--host", "0.0.0.0", "--port", "8080", \
     "--no-server-header", "--timeout-graceful-shutdown", "1"]
