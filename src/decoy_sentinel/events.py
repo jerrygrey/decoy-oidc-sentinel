@@ -12,9 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from decoy_sentinel.models import IntrusionEvent, ThreatType, utc_now
 from decoy_sentinel.request_source import get_source_ip
 
-STORE_TIMEOUT_SECONDS = 10
+STORE_TIMEOUT_SECONDS: int = 10
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
 
 
 def build_event(

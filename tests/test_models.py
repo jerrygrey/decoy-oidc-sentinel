@@ -15,8 +15,8 @@ from database_helpers import create_tables
 from decoy_sentinel.db import create_engine, create_session_factory
 from decoy_sentinel.models import IntrusionEvent, ThreatType
 
-PAYLOAD = "username=admin"
-PAYLOAD_SHA256 = sha256(PAYLOAD.encode()).hexdigest()
+PAYLOAD: str = "username=admin"
+PAYLOAD_SHA256: str = sha256(PAYLOAD.encode()).hexdigest()
 
 
 @pytest.fixture(name="session_factory")

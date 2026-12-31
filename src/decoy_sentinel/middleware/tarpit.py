@@ -13,12 +13,12 @@ from decoy_sentinel.request_source import (
     get_source_network,
 )
 
-BYPASSED_PATH = "/healthz"
-MAX_TRACKED_SOURCES = 10_000
-MAX_DOUBLINGS = 32
-MAX_CONCURRENT_DELAYS = 500
-MAX_DELAYS_PER_SOURCE = 20
-MAX_SEPARATE_SITE_OFFENCES = 64
+BYPASSED_PATH: str = "/healthz"
+MAX_TRACKED_SOURCES: int = 10_000
+MAX_DOUBLINGS: int = 32
+MAX_CONCURRENT_DELAYS: int = 500
+MAX_DELAYS_PER_SOURCE: int = 20
+MAX_SEPARATE_SITE_OFFENCES: int = 64
 
 
 async def hold_back(receive: Receive, seconds: float) -> None:

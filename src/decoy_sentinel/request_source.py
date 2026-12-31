@@ -6,8 +6,8 @@ from starlette.types import Scope
 
 from decoy_sentinel.models import SOURCE_IP_MAX_LENGTH
 
-IPV6_NETWORK_PREFIX = 64
-IPV6_SITE_PREFIX = 48
+IPV6_NETWORK_PREFIX: int = 64
+IPV6_SITE_PREFIX: int = 48
 
 
 def get_source_ip(scope: Scope) -> str:

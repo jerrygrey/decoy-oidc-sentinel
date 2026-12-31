@@ -7,7 +7,7 @@ import pytest
 from decoy_sentinel import main
 from decoy_sentinel.server_logs import LOGGED_PATH_MAX_LENGTH
 
-ACCESS_FORMAT = '%s - "%s %s HTTP/%s" %d'
+ACCESS_FORMAT: str = '%s - "%s %s HTTP/%s" %d'
 
 
 def test_access_log_hides_the_query(caplog: pytest.LogCaptureFixture) -> None:

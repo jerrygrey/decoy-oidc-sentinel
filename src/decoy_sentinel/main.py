@@ -18,9 +18,9 @@ from decoy_sentinel.db import create_engine, create_session_factory, get_databas
 from decoy_sentinel.middleware.tarpit import TarpitMiddleware
 from decoy_sentinel.server_logs import protect_server_logs
 
-SHUTDOWN_TIMEOUT_SECONDS = 15
+SHUTDOWN_TIMEOUT_SECONDS: int = 15
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
 
 
 async def _finish_recording(recording_tasks: set[asyncio.Task[None]]) -> None:
@@ -83,4 +83,4 @@ def create_app(settings: Settings) -> FastAPI:
 
 
 protect_server_logs()
-app = create_app(Settings())
+app: FastAPI = create_app(Settings())

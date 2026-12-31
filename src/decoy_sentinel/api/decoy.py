@@ -26,16 +26,16 @@ from decoy_sentinel.security.jwt_inspector import (
     inspect_authorization,
 )
 
-ISSUER = "https://sso.corp.internal"
-MAX_BODY_BYTES = 16_384
-BODY_TIMEOUT_SECONDS = 10
-MAX_FIELD_LENGTH = 96
-MAX_ALGORITHM_LENGTH = 16
-GRANT_TYPES = ["authorization_code", "client_credentials", "password", "refresh_token"]
-METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
-NO_STORE_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache"}
+ISSUER: str = "https://sso.corp.internal"
+MAX_BODY_BYTES: int = 16_384
+BODY_TIMEOUT_SECONDS: int = 10
+MAX_FIELD_LENGTH: int = 96
+MAX_ALGORITHM_LENGTH: int = 16
+GRANT_TYPES: list[str] = ["authorization_code", "client_credentials", "password", "refresh_token"]
+METHODS: list[str] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+NO_STORE_HEADERS: dict[str, str] = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 
-DISCOVERY_METADATA = {
+DISCOVERY_METADATA: dict[str, str | list[str]] = {
     "issuer": ISSUER,
     "authorization_endpoint": f"{ISSUER}/oauth/authorize",
     "token_endpoint": f"{ISSUER}/oauth/token",
@@ -56,7 +56,7 @@ DISCOVERY_METADATA = {
 }
 
 # A public key whose private half was discarded.
-JWKS = {
+JWKS: dict[str, list[dict[str, str]]] = {
     "keys": [
         {
             "kty": "RSA",
@@ -75,13 +75,13 @@ JWKS = {
     ]
 }
 
-INVALID_TOKEN_DESCRIPTIONS = {
+INVALID_TOKEN_DESCRIPTIONS: dict[JwtClassification, str] = {
     JwtClassification.MALFORMED: "The access token is malformed",
     JwtClassification.EXPIRED: "The access token expired",
 }
 
-logger = logging.getLogger(__name__)
-router = APIRouter()
+logger: logging.Logger = logging.getLogger(__name__)
+router: APIRouter = APIRouter()
 
 
 async def _receive_body(request: Request, body: bytearray) -> None:
