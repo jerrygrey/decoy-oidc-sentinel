@@ -50,15 +50,6 @@ Catch specific exceptions only; log sanitized, structured errors internally and 
 ### Small units
 Keep functions focused on one task and modules single-responsibility.
 
-## Code Quality
-- **Match existing patterns:** Follow current conventions, naming, and structure.
-- **Keep it simple:** Write the simplest working solution. No premature abstractions or speculative wrappers.
-- **Reuse first:** Check for existing helpers and components before creating new ones.
-- **No clutter:** Leave zero dead code, unused imports, commented-out blocks, or obvious comments.
-- **Readability:** Avoid dense inline Python such as multi-part comprehensions, nested expressions, and long chained calls; use plain loops and named steps instead.
-- **Typed:** Every function must have full Python type annotations.
-- **Handle all errors:** Never catch broad `Exception` silently, log structured errors safely without leaking stack traces to HTTP responses.
-
 ## Security & Safety
 This service (`decoy-oidc-sentinel`) is an intentionally exposed cyber-deception sensor designed to attract hostile reconnaissance, credential stuffing, and token-tampering attacks. **Assume 100% of incoming traffic is malicious.** Never allow attacker-controlled input to compromise the host, exhaust system resources, poison logs, or pivot to internal infrastructure.
 
