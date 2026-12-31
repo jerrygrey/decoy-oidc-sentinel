@@ -57,11 +57,6 @@ class UtcDateTime(TypeDecorator[datetime]):  # pylint: disable=abstract-method,t
         return value.astimezone(UTC)
 
 
-def _escape_character(match: re.Match[str]) -> str:
-    """Write a control character as a visible escape sequence such as \\x1b."""
-    return f"\\x{ord(match.group()):02x}"
-
-
 def utc_now() -> datetime:
     """Return the current time in UTC."""
     return datetime.now(UTC)
@@ -91,11 +86,9 @@ class IntrusionEvent(Base):  # pylint: disable=too-few-public-methods
 
     @validates(*TEXT_MAX_LENGTHS)
     def _sanitize_text(self, key: str, value: str | None) -> str | None:
-        """Escape and shorten hostile text, so it can always be stored and safely displayed."""
+        """Strip and shorten hostile text, so it can always be stored and safely displayed."""
         if value is None:
             return None
-        max_length = TEXT_MAX_LENGTHS[key]
-        shortened = value[:max_length]
-        encodable = shortened.encode("utf-8", errors="backslashreplace").decode("utf-8")
-        escaped = CONTROL_CHARACTERS.sub(_escape_character, encodable)
-        return escaped[:max_length]
+        stripped = CONTROL_CHARACTERS.sub("", value)
+        encodable = stripped.encode("utf-8", errors="backslashreplace").decode("utf-8")
+        return encodable[: TEXT_MAX_LENGTHS[key]]
