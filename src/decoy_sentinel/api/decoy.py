@@ -321,19 +321,30 @@ async def logout(request: Request) -> JSONResponse:
     return await _handle_browser_request(request, "invalid_request", "No active session was found")
 
 
-@router.api_route("/oauth/userinfo", methods=METHODS)
-@router.api_route("/oauth/userinfo/", methods=METHODS)
-async def userinfo(request: Request) -> JSONResponse:
-    """Inspect the bearer token, leaving out the body because it may contain another one."""
+async def _record_bearer_request(request: Request, default: ThreatType) -> JwtClassification:
+    """Inspect the bearer token, leaving out the body because it may contain secrets."""
     body = await _read_body(request)
     authorization = request.headers.get("authorization")
     inspection = inspect_authorization(authorization, utc_now())
-    threat_type = _get_threat_type(inspection.classification, ThreatType.OIDC_PROBE)
+    threat_type = _get_threat_type(inspection.classification, default)
     payload = body or (authorization or "").encode("latin-1")
     preview = _describe_inspection(inspection, b"")
     event = build_event(request, threat_type, payload, preview, _get_query_names(request))
     _record_event(request, event)
-    return _bearer_error(inspection.classification)
+    return inspection.classification
+
+
+async def record_unknown_path(request: Request) -> None:
+    """Record a request that matches no route, such as a scanner looking for exposed files."""
+    await _record_bearer_request(request, ThreatType.PATH_ENUMERATION)
+
+
+@router.api_route("/oauth/userinfo", methods=METHODS)
+@router.api_route("/oauth/userinfo/", methods=METHODS)
+async def userinfo(request: Request) -> JSONResponse:
+    """Reject every bearer token."""
+    classification = await _record_bearer_request(request, ThreatType.OIDC_PROBE)
+    return _bearer_error(classification)
 
 
 async def _record_client_request(request: Request) -> str | None:

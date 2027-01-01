@@ -32,6 +32,7 @@ is ever accepted.
 | `/oauth/userinfo` | Bearer challenge | `OIDC_PROBE` or `JWT_TAMPER` |
 | `/oauth/token`, `/oauth/introspect`, `/oauth/revoke` | OAuth error, such as `invalid_client` | `CREDENTIAL_STUFFING` |
 | `/api/v1/internal/admin/users`, `/api/v1/internal/config` | Bearer challenge | `ADMIN_ENUMERATION` or `JWT_TAMPER` |
+| Any other path | `404` in the decoy's own error format | `PATH_ENUMERATION` or `JWT_TAMPER` |
 
 Bearer tokens are classified without being trusted: `alg: none`, injected keys (`jku`, `jwk`, `x5c`,
 `x5u`), privileged claims, expired tokens and malformed ones all count as `JWT_TAMPER`. The attacker
@@ -49,12 +50,11 @@ of the payload and a preview of up to 256 characters. Nothing in the response sh
 - **Bounded input:** At most 16 KB of a body is read, for at most 10 seconds.
 - **Safe to store and display:** Control characters are stripped and lengths are capped before storage.
   Queries are parameterised.
-- **Fewer secrets:** Previews from the OAuth routes leave out passwords, client secrets and tokens. The
-  admin routes do keep the query string and the start of the body, so treat the database as sensitive.
+- **Fewer secrets:** Outside the admin routes, query values are dropped and previews leave out passwords,
+  client secrets and tokens. The admin routes keep the query string and the start of the body, so treat
+  the database as sensitive.
 - **Bounded alerts:** Alerts only go to the configured URL, with a 3-second timeout, 50 at a time. More
   than 5,000 pending alerts are dropped, but their events are still stored.
-
-Requests for any other path get a `404` and count towards the tarpit, but are not recorded.
 
 ### Progressive cost imposition
 
