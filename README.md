@@ -2,9 +2,8 @@
 
 A decoy OpenID Connect provider that attracts reconnaissance, credential stuffing and token tampering,
 records every attempt, and makes each one slower than the last. Nothing legitimate should ever call
-it, so every request is a signal.
-
-Python 3.15, FastAPI, async SQLAlchemy, PostgreSQL, Docker, Terraform on Google Cloud.
+it, so every request is a signal. Using Python 3.15, FastAPI, async SQLAlchemy, PostgreSQL, Docker, 
+Terraform on Google Cloud.
 
 ## Architecture
 
