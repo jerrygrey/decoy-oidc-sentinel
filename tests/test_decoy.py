@@ -732,3 +732,55 @@ async def test_api_docs_are_not_exposed(decoy: Decoy, path: str) -> None:
     response = await decoy.client.get(path)
 
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/.env"),
+        ("POST", "/wp-login.php"),
+        ("PROPFIND", "/webdav"),
+        ("GET", "/healthz/"),
+        ("GET", "/oauth/token//"),
+    ],
+)
+async def test_unknown_paths_record_and_alert(decoy: Decoy, method: str, path: str) -> None:
+    """A path without a route gets a generic error, and is stored and reported."""
+    response = await decoy.client.request(method, path)
+
+    assert response.status_code == 404
+    assert response.json() == {"error": "not_found", "error_description": "Not Found"}
+    (event,) = await decoy.events()
+    assert event.threat_type is ThreatType.PATH_ENUMERATION
+    assert event.method == method
+    assert event.path == path
+    (alert,) = decoy.alerts
+    assert json.loads(alert.content)["event_id"] == str(event.id)
+
+
+async def test_unknown_paths_never_store_submitted_secrets(decoy: Decoy) -> None:
+    """Only the hash of the body and the names of query parameters are stored."""
+    await decoy.client.post("/login?token=hunter2", data={"password": "hunter2"})
+
+    (event,) = await decoy.events()
+    assert event.path == "/login?token"
+    assert event.payload_sha256 == sha256(b"password=hunter2").hexdigest()
+    assert "hunter2" not in event.payload_preview
+    assert "hunter2" not in decoy.alerts[0].content.decode()
+
+
+async def test_forged_token_on_an_unknown_path_is_tampering(decoy: Decoy) -> None:
+    """A forged token is a stronger signal than the path it was sent to."""
+    await decoy.client.get("/api/v2/users", headers={"Authorization": f"Bearer {ALG_NONE_TOKEN}"})
+
+    (event,) = await decoy.events()
+    assert event.threat_type is ThreatType.JWT_TAMPER
+
+
+async def test_unknown_paths_share_the_tarpit(decoy: Decoy) -> None:
+    """Scanning for paths escalates the delay, which is stored on each event."""
+    for path in ("/.env", "/.git/config", "/backup.sql"):
+        await decoy.client.get(path)
+
+    events = await decoy.events()
+    assert [event.tarpit_delay_ms for event in events] == [0, 1, 2]

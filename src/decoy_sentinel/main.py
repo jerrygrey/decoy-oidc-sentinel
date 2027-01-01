@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from decoy_sentinel.alerts import MAX_CONCURRENT_ALERTS
-from decoy_sentinel.api.decoy import router
+from decoy_sentinel.api.decoy import record_unknown_path, router
 from decoy_sentinel.config import Settings
 from decoy_sentinel.db import create_engine, create_session_factory, get_database_url
 from decoy_sentinel.middleware.tarpit import TarpitMiddleware
@@ -57,9 +57,11 @@ async def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
-async def reject_request(_: Request, error: HTTPException) -> JSONResponse:
+async def reject_request(request: Request, error: HTTPException) -> JSONResponse:
     """Answer in the decoy's own error format, because FastAPI's default one is recognisable."""
     status = HTTPStatus(error.status_code)
+    if error.status_code == HTTPStatus.NOT_FOUND:
+        await record_unknown_path(request)
     return JSONResponse(
         {"error": status.name.lower(), "error_description": status.phrase},
         status_code=status,
@@ -69,7 +71,12 @@ async def reject_request(_: Request, error: HTTPException) -> JSONResponse:
 
 def create_app(settings: Settings) -> FastAPI:
     """Build the app without API docs, which would reveal that it is a decoy."""
-    application = FastAPI(title="decoy-oidc-sentinel", lifespan=lifespan, openapi_url=None)
+    application = FastAPI(
+        title="decoy-oidc-sentinel",
+        lifespan=lifespan,
+        openapi_url=None,
+        redirect_slashes=False,  # a redirect would not be recorded
+    )
     application.state.settings = settings
     application.add_middleware(
         TarpitMiddleware,

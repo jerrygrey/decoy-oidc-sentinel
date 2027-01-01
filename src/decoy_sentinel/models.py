@@ -29,6 +29,7 @@ class ThreatType(StrEnum):
     JWT_TAMPER = "JWT_TAMPER"
     ADMIN_ENUMERATION = "ADMIN_ENUMERATION"
     CREDENTIAL_STUFFING = "CREDENTIAL_STUFFING"
+    PATH_ENUMERATION = "PATH_ENUMERATION"
 
 
 class UtcDateTime(TypeDecorator[datetime]):  # pylint: disable=abstract-method,too-many-ancestors
