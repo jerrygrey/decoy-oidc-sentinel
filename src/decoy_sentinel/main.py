@@ -15,7 +15,7 @@ from decoy_sentinel.alerts import MAX_CONCURRENT_ALERTS
 from decoy_sentinel.api.decoy import record_unknown_path, router
 from decoy_sentinel.config import Settings
 from decoy_sentinel.db import create_engine, create_session_factory, get_database_url
-from decoy_sentinel.middleware.tarpit import TarpitMiddleware
+from decoy_sentinel.middleware.tarpit import BYPASSED_PATH, TarpitMiddleware
 from decoy_sentinel.server_logs import protect_server_logs
 
 SHUTDOWN_TIMEOUT_SECONDS: int = 8  # Cloud Run kills the container after 10
@@ -62,6 +62,12 @@ async def reject_request(request: Request, error: HTTPException) -> JSONResponse
     status = HTTPStatus(error.status_code)
     if error.status_code == HTTPStatus.NOT_FOUND:
         await record_unknown_path(request)
+    elif (
+        error.status_code == HTTPStatus.METHOD_NOT_ALLOWED
+        and request.scope["path"] != BYPASSED_PATH
+    ):
+        # The path's own handler records it like any other method, but its response is not used
+        await request.scope["endpoint"](request)
     return JSONResponse(
         {"error": status.name.lower(), "error_description": status.phrase},
         status_code=status,
