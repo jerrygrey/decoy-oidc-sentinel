@@ -784,3 +784,54 @@ async def test_unknown_paths_share_the_tarpit(decoy: Decoy) -> None:
 
     events = await decoy.events()
     assert [event.tarpit_delay_ms for event in events] == [0, 1, 2]
+
+
+@pytest.mark.parametrize("method", ["PROPFIND", "TRACE", "MADEUP"])
+@pytest.mark.parametrize(
+    ("path", "threat_type"),
+    [
+        ("/.well-known/openid-configuration", ThreatType.OIDC_PROBE),
+        ("/.well-known/jwks.json", ThreatType.OIDC_PROBE),
+        ("/oauth/authorize", ThreatType.OIDC_PROBE),
+        ("/oauth/logout", ThreatType.OIDC_PROBE),
+        ("/oauth/userinfo", ThreatType.OIDC_PROBE),
+        ("/oauth/token", ThreatType.CREDENTIAL_STUFFING),
+        ("/oauth/introspect", ThreatType.CREDENTIAL_STUFFING),
+        ("/oauth/revoke/", ThreatType.CREDENTIAL_STUFFING),
+        ("/api/v1/internal/admin/users", ThreatType.ADMIN_ENUMERATION),
+        ("/api/v1/internal/config", ThreatType.ADMIN_ENUMERATION),
+    ],
+)
+async def test_unusual_methods_record_and_alert(
+    decoy: Decoy, method: str, path: str, threat_type: ThreatType
+) -> None:
+    """A method that a route does not support is rejected, but recorded as usual for its path."""
+    response = await decoy.client.request(method, path)
+
+    assert response.status_code == 405
+    assert response.json()["error"] == "method_not_allowed"
+    (event,) = await decoy.events()
+    assert event.threat_type is threat_type
+    assert event.method == method
+    assert event.path == path
+    (alert,) = decoy.alerts
+    assert json.loads(alert.content)["event_id"] == str(event.id)
+
+
+async def test_unusual_methods_never_store_submitted_secrets(decoy: Decoy) -> None:
+    """The secrets of a token request are left out whatever its method is."""
+    await decoy.client.request(
+        "PROPFIND", "/oauth/token", data={"client_id": "app", "client_secret": "hunter2"}
+    )
+
+    (event,) = await decoy.events()
+    assert json.loads(event.payload_preview) == {"grant_type": None, "client_id": "app"}
+    assert "hunter2" not in decoy.alerts[0].content.decode()
+
+
+async def test_unusual_methods_on_the_health_check_are_not_recorded(decoy: Decoy) -> None:
+    """The health check is not part of the decoy, whatever the method is."""
+    response = await decoy.client.request("PROPFIND", "/healthz")
+
+    assert response.status_code == 405
+    assert await decoy.events() == []

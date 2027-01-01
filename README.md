@@ -38,6 +38,8 @@ Bearer tokens are classified without being trusted: `alg: none`, injected keys (
 `x5u`), privileged claims, expired tokens and malformed ones all count as `JWT_TAMPER`. The attacker
 only sees an ordinary `invalid_token` error.
 
+Every HTTP method is recorded, including unusual ones such as `PROPFIND`, which get a `405`.
+
 The API docs are disabled, and errors use the decoy's own format, so that neither reveals FastAPI.
 
 ### Covert telemetry
